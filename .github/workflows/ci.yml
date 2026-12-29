@@ -124,8 +124,16 @@ jobs:
           HOMEBREW_NO_INSTALL_CLEANUP: "1"
           HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: "1"
         run: |
+          # Install meson via pip in a small venv: on macOS Intel runners,
+          # `brew install meson` triggers source rebuilds of openssl@4/readline/
+          # sqlite/xz/cmake (no Intel bottles) and blows past the job timeout.
+          if ! command -v meson >/dev/null 2>&1; then
+            python3 -m venv /tmp/ns-tools
+            /tmp/ns-tools/bin/pip install --quiet --disable-pip-version-check meson
+            echo "/tmp/ns-tools/bin" >> "$GITHUB_PATH"
+          fi
           missing=()
-          for pkg in meson ninja cmake pkg-config glib cairo harfbuzz fribidi \
+          for pkg in ninja cmake pkg-config glib cairo harfbuzz fribidi \
             fontconfig freetype sdl3 curl libpsl openssl@3 sqlite; do
             brew list --versions "$pkg" >/dev/null 2>&1 || missing+=("$pkg")
           done
