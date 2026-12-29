@@ -5,6 +5,7 @@ on:
     branches: [main, feat/multi-platform-ci]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 jobs:
   linux:
@@ -103,6 +104,7 @@ jobs:
 
   macos:
     name: macos-${{ matrix.arch }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -117,9 +119,22 @@ jobs:
         with:
           submodules: true
       - name: Install Homebrew dependencies
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: "1"
         run: |
-          brew install meson ninja cmake pkg-config glib cairo harfbuzz fribidi \
-            fontconfig freetype sdl3 curl libpsl openssl@3 sqlite
+          missing=()
+          for pkg in meson ninja cmake pkg-config glib cairo harfbuzz fribidi \
+            fontconfig freetype sdl3 curl libpsl openssl@3 sqlite; do
+            brew list --versions "$pkg" >/dev/null 2>&1 || missing+=("$pkg")
+          done
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "Installing missing Homebrew packages: ${missing[*]}"
+            brew install "${missing[@]}"
+          else
+            echo "All Homebrew packages already installed."
+          fi
       - name: Fetch subprojects & doctor
         run: |
           export PKG_CONFIG_PATH="$(brew --prefix openssl@3)/lib/pkgconfig:$(brew --prefix curl)/lib/pkgconfig:$(brew --prefix sqlite)/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
