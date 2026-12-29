@@ -118,12 +118,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: true
-      - name: Install Homebrew dependencies
+      - name: Install dependencies (macOS ${{ matrix.arch }})
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
           HOMEBREW_NO_INSTALL_CLEANUP: "1"
           HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: "1"
         run: |
+          set -euo pipefail
           # Install meson via pip in a small venv: on macOS Intel runners,
           # `brew install meson` triggers source rebuilds of openssl@4/readline/
           # sqlite/xz/cmake (no Intel bottles) and blows past the job timeout.
@@ -131,17 +132,48 @@ jobs:
             python3 -m venv /tmp/ns-tools
             /tmp/ns-tools/bin/pip install --quiet --disable-pip-version-check meson
             echo "/tmp/ns-tools/bin" >> "$GITHUB_PATH"
+            export PATH="/tmp/ns-tools/bin:$PATH"
           fi
-          missing=()
-          for pkg in ninja cmake pkg-config glib cairo harfbuzz fribidi \
-            fontconfig freetype sdl3 curl libpsl openssl@3 sqlite; do
-            brew list --versions "$pkg" >/dev/null 2>&1 || missing+=("$pkg")
-          done
-          if [ ${#missing[@]} -gt 0 ]; then
-            echo "Installing missing Homebrew packages: ${missing[*]}"
-            brew install "${missing[@]}"
+          if [ "${{ matrix.arch }}" = "x64" ]; then
+            # On macos-15-intel, `brew install fribidi sdl3` upgrades
+            # libunistring/pkgconf/cmake from source (~20 min). Build just
+            # fribidi + SDL3 directly into /usr/local using preinstalled tools.
+            mkdir -p /tmp/ns-mac-deps && cd /tmp/ns-mac-deps
+            if ! pkg-config --exists fribidi; then
+              curl -fsSL -o fribidi.tar.xz https://github.com/fribidi/fribidi/releases/download/v1.0.18/fribidi-1.0.18.tar.xz
+              echo "1de5e8073d035388b71d0b2d452b1da1f8caeea8a7702997b401fe1b6250727f  fribidi.tar.xz" | shasum -a 256 -c -
+              tar -xf fribidi.tar.xz
+              meson setup fribidi-build fribidi-1.0.18 --prefix=/usr/local --buildtype=release -Ddocs=false -Dtests=false -Dbin=false
+              ninja -C fribidi-build install
+            fi
+            if ! pkg-config --exists sdl3; then
+              curl -fsSL -o sdl3.tar.gz https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz
+              echo "60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427  sdl3.tar.gz" | shasum -a 256 -c -
+              tar -xf sdl3.tar.gz
+              cmake -G Ninja -S SDL3-3.4.22 -B sdl3-build \
+                -DCMAKE_BUILD_TYPE=Release \
+                -DCMAKE_INSTALL_PREFIX=/usr/local \
+                -DSDL_SHARED=ON -DSDL_STATIC=OFF \
+                -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF \
+                -DSDL_AUDIO=OFF -DSDL_RENDER=OFF -DSDL_GPU=OFF -DSDL_CAMERA=OFF \
+                -DSDL_JOYSTICK=OFF -DSDL_HAPTIC=OFF -DSDL_HIDAPI=OFF -DSDL_SENSOR=OFF \
+                -DSDL_POWER=OFF -DSDL_OPENGL=OFF -DSDL_OPENGLES=OFF -DSDL_VULKAN=OFF \
+                -DSDL_METAL=OFF -DSDL_DUMMYVIDEO=ON -DSDL_OFFSCREEN=OFF
+              cmake --build sdl3-build --parallel "$(sysctl -n hw.ncpu)"
+              cmake --install sdl3-build
+            fi
           else
-            echo "All Homebrew packages already installed."
+            missing=()
+            for pkg in ninja cmake pkg-config glib cairo harfbuzz fribidi \
+              fontconfig freetype sdl3 curl libpsl openssl@3 sqlite; do
+              brew list --versions "$pkg" >/dev/null 2>&1 || missing+=("$pkg")
+            done
+            if [ ${#missing[@]} -gt 0 ]; then
+              echo "Installing missing Homebrew packages: ${missing[*]}"
+              brew install "${missing[@]}"
+            else
+              echo "All Homebrew packages already installed."
+            fi
           fi
       - name: Fetch subprojects & doctor
         run: |
