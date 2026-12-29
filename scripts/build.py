@@ -893,7 +893,10 @@ def gate_render(exe, target, expect_md5, arch='x64'):
     if offline and IS_WIN:
         env['PATH'] = r'C:\Windows\System32;C:\Windows'
     if not IS_WIN:
-        env['SDL_VIDEODRIVER'] = os.environ.get('NS_TEST_VIDEODRIVER', 'offscreen')
+        # Homebrew SDL3's `offscreen` driver on macOS tries to load EGL/GLES;
+        # `dummy` provides a pure software framebuffer with zero GL dependency.
+        default_drv = 'dummy' if HOST_OS == 'darwin' else 'offscreen'
+        env['SDL_VIDEODRIVER'] = os.environ.get('NS_TEST_VIDEODRIVER', default_drv)
     env['NS_GUI_TRACE'] = '1'
 
     # Generate a Chinese-path + JS dynamic DOM + window.host regression fixture.
@@ -1085,8 +1088,8 @@ def _write_sdk_package_files(sdk_dir, lib_subdir, has_headless, is_win, semi_sta
         posix_reqs = ''
         posix_link = ''
     elif HOST_OS == 'darwin':
-        base_reqs = 'glib-2.0 gobject-2.0 gio-2.0 cairo harfbuzz fontconfig freetype2 zlib'
-        posix_reqs = base_reqs + ' sdl3 fribidi'
+        base_reqs = 'glib-2.0 gobject-2.0 gio-2.0 cairo harfbuzz fontconfig freetype2 fribidi zlib'
+        posix_reqs = base_reqs + ' sdl3'
         posix_link = '-lpthread -lm -lc++'
     else:
         base_reqs = 'glib-2.0 gobject-2.0 gio-2.0 cairo harfbuzz fontconfig freetype2 zlib'
