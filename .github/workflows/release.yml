@@ -10,40 +10,10 @@ permissions:
   contents: write
 
 jobs:
-  windows:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: x64
-            msystem: UCRT64
-            pkgs: >-
-              mingw-w64-ucrt-x86_64-gcc
-              mingw-w64-ucrt-x86_64-meson
-              mingw-w64-ucrt-x86_64-ninja
-              mingw-w64-ucrt-x86_64-cmake
-              mingw-w64-ucrt-x86_64-pkgconf
-              mingw-w64-ucrt-x86_64-glib2
-              mingw-w64-ucrt-x86_64-cairo
-              mingw-w64-ucrt-x86_64-pixman
-              mingw-w64-ucrt-x86_64-libpng
-              mingw-w64-ucrt-x86_64-zlib
-              mingw-w64-ucrt-x86_64-libffi
-              mingw-w64-ucrt-x86_64-pcre2
-              mingw-w64-ucrt-x86_64-python
-          - arch: x86
-            msystem: MINGW32
-            pkgs: >-
-              mingw-w64-i686-gcc
-              mingw-w64-i686-meson
-              mingw-w64-i686-ninja
-              mingw-w64-i686-cmake
-              mingw-w64-i686-pkgconf
-              mingw-w64-i686-glib2
-              mingw-w64-i686-zlib
-              mingw-w64-i686-libffi
-              mingw-w64-i686-pcre2
-              mingw-w64-i686-python
+  # Note: Windows x86 (MINGW32) is intentionally omitted from rolling GitHub
+  # Actions builds because MSYS2 removed `mingw-w64-i686-glib2` in 2026. Local
+  # builds using an archived MSYS2 MINGW32 environment remain supported.
+  windows-x64:
     runs-on: windows-latest
     defaults:
       run:
@@ -54,54 +24,158 @@ jobs:
           submodules: true
       - uses: msys2/setup-msys2@v2
         with:
-          msystem: ${{ matrix.msystem }}
-          install: ${{ matrix.pkgs }}
-      - name: Bootstrap, verify and export SDK (Windows ${{ matrix.arch }})
-        run: python scripts/build.py --bootstrap --target=offline --arch=${{ matrix.arch }} --opt=s --verify --export-sdk --dist build/dist-${{ matrix.arch }}
-      - name: Package Windows ${{ matrix.arch }}
+          msystem: UCRT64
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-meson
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-glib2
+            mingw-w64-ucrt-x86_64-cairo
+            mingw-w64-ucrt-x86_64-pixman
+            mingw-w64-ucrt-x86_64-libpng
+            mingw-w64-ucrt-x86_64-zlib
+            mingw-w64-ucrt-x86_64-libffi
+            mingw-w64-ucrt-x86_64-pcre2
+            mingw-w64-ucrt-x86_64-python
+            git
+      - name: Bootstrap, verify and export SDK (Windows x64)
+        run: python scripts/build.py --bootstrap --target=offline --arch=x64 --opt=s --verify --export-sdk --dist build/dist-x64
+      - name: Package Windows x64
         shell: pwsh
         run: |
           $ver = if ($env:GITHUB_REF_NAME) { $env:GITHUB_REF_NAME } else { "dev" }
           $out = "release-assets"
           New-Item -ItemType Directory -Force $out | Out-Null
-          $pkg = "build/pkg-win-${{ matrix.arch }}"
+          $pkg = "build/pkg-win-x64"
           New-Item -ItemType Directory -Force $pkg | Out-Null
-          $distDir = "build/dist-${{ matrix.arch }}"
-          $exe = if ("${{ matrix.arch }}" -eq "x64") { "$distDir/northstar-gui.exe" } else { "build/build-offline-x86/src/lite/northstar-gui.exe" }
-          Copy-Item $exe "$pkg/northstar-gui.exe"
+          Copy-Item "build/dist-x64/northstar-gui.exe" "$pkg/northstar-gui.exe"
           Copy-Item LICENSE, THIRD-PARTY-LICENSES.md "$pkg/"
-          Copy-Item "$distDir/sdk" "$pkg/sdk" -Recurse
-          Copy-Item "$distDir/sdk-demo" "$pkg/sdk-demo" -Recurse
-          Compress-Archive -Path "$pkg/*" -DestinationPath "$out/northstar-gui-$ver-windows-${{ matrix.arch }}.zip" -Force
+          Copy-Item "build/dist-x64/sdk" "$pkg/sdk" -Recurse
+          Copy-Item "build/dist-x64/sdk-demo" "$pkg/sdk-demo" -Recurse
+          Compress-Archive -Path "$pkg/*" -DestinationPath "$out/northstar-gui-$ver-windows-x64.zip" -Force
       - uses: actions/upload-artifact@v4
         with:
-          name: release-windows-${{ matrix.arch }}
+          name: release-windows-x64
           path: release-assets/*.zip
 
-  linux-x64:
-    runs-on: ubuntu-latest
+  linux:
+    name: linux-${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: true
       - name: Build Ubuntu 24.04 semi-static release builder
         run: docker build -f scripts/docker/Dockerfile.ubuntu2404 -t northstar-gui-builder:24.04 .
-      - name: Build & verify Linux x64 semi-static + export SDK
+      - name: Build & verify Linux ${{ matrix.arch }} semi-static + export SDK
         run: docker run --rm -v "$PWD:/src" -w /src northstar-gui-builder:24.04
-      - name: Package Linux x64
+      - name: Package Linux ${{ matrix.arch }}
         run: |
           VER="${GITHUB_REF_NAME:-dev}"
-          mkdir -p release-assets build/pkg-linux-x64
-          cp dist/linux-x64/northstar-gui LICENSE THIRD-PARTY-LICENSES.md build/pkg-linux-x64/
-          cp -r dist/sdk build/pkg-linux-x64/sdk
-          tar -C build/pkg-linux-x64 -czf "release-assets/northstar-gui-${VER}-linux-x64.tar.gz" .
+          ARCH="${{ matrix.arch }}"
+          mkdir -p release-assets "build/pkg-linux-${ARCH}"
+          cp "dist/linux-${ARCH}/northstar-gui" LICENSE THIRD-PARTY-LICENSES.md "build/pkg-linux-${ARCH}/"
+          cp -r dist/sdk "build/pkg-linux-${ARCH}/sdk"
+          tar -C "build/pkg-linux-${ARCH}" -czf "release-assets/northstar-gui-${VER}-linux-${ARCH}.tar.gz" .
       - uses: actions/upload-artifact@v4
         with:
-          name: release-linux-x64
+          name: release-linux-${{ matrix.arch }}
+          path: release-assets/*.tar.gz
+
+  macos:
+    name: macos-${{ matrix.arch }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-latest
+          - arch: x64
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: Install dependencies (macOS ${{ matrix.arch }})
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: "1"
+        run: |
+          set -euo pipefail
+          if ! command -v meson >/dev/null 2>&1; then
+            python3 -m venv /tmp/ns-tools
+            /tmp/ns-tools/bin/pip install --quiet --disable-pip-version-check meson
+            echo "/tmp/ns-tools/bin" >> "$GITHUB_PATH"
+            export PATH="/tmp/ns-tools/bin:$PATH"
+          fi
+          if [ "${{ matrix.arch }}" = "x64" ]; then
+            mkdir -p /tmp/ns-mac-deps && cd /tmp/ns-mac-deps
+            if ! pkg-config --exists fribidi; then
+              curl -fsSL -o fribidi.tar.xz https://github.com/fribidi/fribidi/releases/download/v1.0.18/fribidi-1.0.18.tar.xz
+              echo "1de5e8073d035388b71d0b2d452b1da1f8caeea8a7702997b401fe1b6250727f  fribidi.tar.xz" | shasum -a 256 -c -
+              tar -xf fribidi.tar.xz
+              meson setup fribidi-build fribidi-1.0.18 --prefix=/usr/local --buildtype=release -Ddocs=false -Dtests=false -Dbin=false
+              ninja -C fribidi-build install
+            fi
+            if ! pkg-config --exists sdl3; then
+              curl -fsSL -o sdl3.tar.gz https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz
+              echo "60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427  sdl3.tar.gz" | shasum -a 256 -c -
+              tar -xf sdl3.tar.gz
+              cmake -G Ninja -S SDL3-3.4.22 -B sdl3-build \
+                -DCMAKE_BUILD_TYPE=Release \
+                -DCMAKE_INSTALL_PREFIX=/usr/local \
+                -DSDL_SHARED=ON -DSDL_STATIC=OFF \
+                -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF \
+                -DSDL_AUDIO=OFF -DSDL_RENDER=OFF -DSDL_GPU=OFF -DSDL_CAMERA=OFF \
+                -DSDL_JOYSTICK=OFF -DSDL_HAPTIC=OFF -DSDL_HIDAPI=OFF -DSDL_SENSOR=OFF \
+                -DSDL_POWER=OFF -DSDL_OPENGL=OFF -DSDL_OPENGLES=OFF -DSDL_VULKAN=OFF \
+                -DSDL_METAL=OFF -DSDL_DUMMYVIDEO=ON -DSDL_OFFSCREEN=OFF
+              cmake --build sdl3-build --parallel "$(sysctl -n hw.ncpu)"
+              cmake --install sdl3-build
+            fi
+          else
+            missing=()
+            for pkg in ninja cmake pkg-config glib cairo harfbuzz fribidi \
+              fontconfig freetype sdl3 curl libpsl openssl@3 sqlite; do
+              brew list --versions "$pkg" >/dev/null 2>&1 || missing+=("$pkg")
+            done
+            if [ ${#missing[@]} -gt 0 ]; then
+              brew install "${missing[@]}"
+            fi
+          fi
+      - name: Fetch subprojects, verify and export SDK (macOS ${{ matrix.arch }})
+        run: |
+          export PKG_CONFIG_PATH="$(brew --prefix openssl@3)/lib/pkgconfig:$(brew --prefix curl)/lib/pkgconfig:$(brew --prefix sqlite)/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+          python3 scripts/build.py --fetch-subprojects
+          python3 scripts/build.py --target=offline --arch=${{ matrix.arch }} --no-md5-gate --verify --export-sdk --build-root /tmp/ns-build
+      - name: Package macOS ${{ matrix.arch }}
+        run: |
+          VER="${GITHUB_REF_NAME:-dev}"
+          ARCH="${{ matrix.arch }}"
+          mkdir -p release-assets "build/pkg-macos-${ARCH}"
+          cp /tmp/ns-build/out/build-offline-darwin/src/lite/northstar-gui LICENSE THIRD-PARTY-LICENSES.md "build/pkg-macos-${ARCH}/"
+          cp -r dist/sdk "build/pkg-macos-${ARCH}/sdk"
+          tar -C "build/pkg-macos-${ARCH}" -czf "release-assets/northstar-gui-${VER}-macos-${ARCH}.tar.gz" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-macos-${{ matrix.arch }}
           path: release-assets/*.tar.gz
 
   publish:
-    needs: [windows, linux-x64]
+    needs: [windows-x64, linux, macos]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:

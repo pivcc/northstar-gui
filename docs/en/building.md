@@ -100,7 +100,34 @@ docker run --rm -v "$PWD:/src" -w /src northstar-gui-builder:24.04
 
 *(Note: verify this image in CI or on a Linux host with Docker when Docker is unavailable locally.)*
 
-## 3. Running Tests & Examples
+## 3. macOS (arm64 / x64, Homebrew)
+
+```bash
+brew install meson ninja cmake pkg-config glib cairo harfbuzz fribidi \
+  fontconfig freetype sdl3 curl libpsl openssl@3 sqlite
+
+export PKG_CONFIG_PATH="$(brew --prefix openssl@3)/lib/pkgconfig:$(brew --prefix curl)/lib/pkgconfig:$(brew --prefix sqlite)/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+git clone --recurse-submodules https://github.com/pivcc/northstar-gui.git
+python3 scripts/build.py --fetch-subprojects
+python3 scripts/build.py --doctor --arch=arm64   # use --arch=x64 on Intel Macs
+python3 scripts/build.py --target=offline --arch=arm64 --no-md5-gate --verify --export-sdk --build-root /tmp/ns-build
+```
+
+> Note: offline builds pull headers only via `partial_dependency(compile_args: true, includes: true)` from `curl` / `openssl@3` / `libpsl` / `sqlite` without linking those dylibs. Headless CI verification defaults to `SDL_VIDEODRIVER=dummy` on macOS (Homebrew SDL3's `offscreen` driver tries to load EGL/GLES).
+
+## 4. GitHub Actions Verified Matrix
+
+| Platform | Runner | Status | Binary Size | Dependency Closure | Notes |
+| --- | --- | --- | --- | --- | --- |
+| Windows x64 | `windows-latest` | ✅ Passing | `11.46 MiB` | 0 third-party DLLs (PE GUI) | MSYS2 UCRT64 GCC + `--http-backend=none` + MSVC `cl.exe` DLL/LIB verified |
+| Linux x64 | `ubuntu-latest` + 24.04 Docker | ✅ Passing | `8.65 MiB` | 11 system `DT_NEEDED`, `GLIBC <= 2.38` | Semi-static, SDK `18.80 MiB` / headless `14.28 MiB` |
+| Linux arm64 | `ubuntu-24.04-arm` + 24.04 Docker | ✅ Passing | `9.03 MiB` | 11 system `DT_NEEDED`, `GLIBC <= 2.38` | Semi-static, identical MD5 to Linux x64, SDK `20.05 MiB` / headless `15.17 MiB` |
+| macOS arm64 | `macos-latest` | ✅ Passing | `7.05 MiB` | 11 dylibs (`otool -L`) | SDK `10.81 MiB` / headless `10.71 MiB`, `11/11` headless + `44/44` units |
+| macOS x64 | `macos-15-intel` | ✅ Passing | `7.14 MiB` | 11 dylibs (`otool -L`) | CI uses pip venv `meson` + direct `fribidi`/`SDL3` builds to avoid Intel source cascades |
+| Windows x86 | — | ⚠️ Local only | — | — | MSYS2 removed `mingw-w64-i686-glib2` in 2026; local/archived MSYS2 still supported |
+| Windows arm64 | `windows-11-arm` | Planned | — | — | Free on public repos; candidate for MSYS2 `CLANGARM64` |
+
+## 5. Running Tests & Examples
 
 - Unit tests: [`tests/test_sdk_units.c`](../../tests/test_sdk_units.c) (JSON, Capabilities, `dispatch`, `Channel`, HTTP provider, `offline_net_shim` isolation and traversal checks) and [`tests/test_headless_multi.c`](../../tests/test_headless_multi.c) (multi-instance isolation, password `secret`, `eval_result`, and `dump`). See [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) for exact link commands.
 - Examples:
@@ -109,7 +136,7 @@ docker run --rm -v "$PWD:/src" -w /src northstar-gui-builder:24.04
   - `examples/sdk-headless-snapshot/`: zero-SDL3 offscreen PNG snapshot demo (C11 and C++17, CMake and `build.bat`);
   - `examples/sdk-offscreen-texture/`: zero-SDL3 BGRA + dirty-rect consumption loop demo (C11 and C++17, CMake on Windows / Linux).
 
-## 4. `northstar-gui` CLI Flags
+## 6. `northstar-gui` CLI Flags
 
 ```text
 --url=<url>                Open URL or local path (also accepted as positional argument)
