@@ -218,8 +218,18 @@ if not offline
     libbrotlidec,
     libzstd,
   ]
-elif not (host_system == 'windows' and use_dwrite)
-  northstar_deps += [gio]
+else
+  if not (host_system == 'windows' and use_dwrite)
+    northstar_deps += [gio]
+  endif
+  # Offline builds provide stubs in offline_net_shim.c, so only headers
+  # (never link flags) are needed when installed outside default include
+  # paths (e.g. Homebrew on macOS).
+  foreach hdr_dep : [libcurl, libcrypto, libpsl, sqlite3]
+    if hdr_dep.found()
+      northstar_deps += [hdr_dep.partial_dependency(compile_args: true, includes: true)]
+    endif
+  endforeach
 endif
 if have_seccomp
   northstar_deps += [libseccomp]

@@ -299,16 +299,44 @@ def _subproject_dirs(include_optional=False):
 
 
 def _find_git():
+    if IS_WIN:
+        # Prefer native Git for Windows over MSYS2/Cygwin git, because MSYS2
+        # git expects POSIX GIT_CEILING_DIRECTORIES and can silently no-op on
+        # Windows paths passed to `git apply`.
+        for cand in (Path(r'C:/Program Files/Git/cmd/git.exe'),
+                     Path(r'C:/Program Files/Git/bin/git.exe')):
+            if cand.is_file():
+                return str(cand)
     p = shutil.which('git') or shutil.which('git.exe')
     if p:
         return p
     if IS_WIN:
         for cand in (UCRT / 'bin' / 'git.exe',
-                     Path(r'C:/msys64/usr/bin/git.exe'),
-                     Path(r'C:/Program Files/Git/cmd/git.exe')):
+                     Path(r'C:/msys64/usr/bin/git.exe')):
             if cand.is_file():
                 return str(cand)
     return 'git'
+
+
+def _git_ceiling_path(git_exe, path):
+    p = Path(path).resolve()
+    norm = str(git_exe).replace('\\', '/').lower()
+    if IS_WIN and ('msys' in norm or '/usr/bin/' in norm) and p.drive:
+        drive = p.drive[0].lower()
+        return '/' + drive + p.as_posix()[2:]
+    return str(p)
+
+
+def _git_apply(git_exe, pfile, cwd, label):
+    patch_env = win_env()
+    patch_env['GIT_CEILING_DIRECTORIES'] = _git_ceiling_path(git_exe, Path(cwd).parent)
+    res = run([git_exe, 'apply', '--whitespace=nowarn', '-v', str(Path(pfile).resolve())],
+              cwd=cwd, env=patch_env)
+    combined = (res.stdout or '') + (res.stderr or '')
+    if 'Skipped patch' in combined or 'Applied patch' not in combined:
+        raise SystemExit('patch did not apply for %s (%s):\n%s' %
+                         (label, Path(pfile).name, combined.strip()))
+    return res
 
 
 def fetch_subprojects(force=False, include_optional=False):
@@ -366,19 +394,12 @@ def fetch_subprojects(force=False, include_optional=False):
 
         diff_raw = cfg.get('diff_files', '').strip()
         if diff_raw:
-            patch_env = win_env()
-            patch_env['GIT_CEILING_DIRECTORIES'] = str(target_dir.parent)
             diffs = [d.strip() for d in diff_raw.split(',') if d.strip()]
             for dname in diffs:
                 pfile = pkg_root / dname
                 if not pfile.is_file():
                     raise SystemExit('missing diff file: %s' % pfile)
-                res = run([git_exe, 'apply', '--whitespace=nowarn', str(pfile)],
-                          cwd=target_dir, env=patch_env)
-                combined = (res.stdout or '') + (res.stderr or '')
-                if 'Skipped patch' in combined:
-                    raise SystemExit('patch was skipped for %s (%s):\n%s' %
-                                     (target_dir.name, dname, combined.strip()))
+                _git_apply(git_exe, pfile, target_dir, target_dir.name)
             print('    patches  : %d applied' % len(diffs))
 
     print('== fetch-subprojects: DONE ==')
@@ -392,8 +413,6 @@ def apply_stage_patches():
     if not patches_dir.is_dir():
         return patched
     git_exe = _find_git()
-    patch_env = win_env()
-    patch_env['GIT_CEILING_DIRECTORIES'] = str(STAGE.parent)
     for pfile in sorted(patches_dir.glob('*.patch')):
         text = pfile.read_text(encoding='utf-8')
         targets = []
@@ -401,12 +420,7 @@ def apply_stage_patches():
             t = m.group(1).strip()
             if t != '/dev/null' and t not in targets:
                 targets.append(t)
-        res = run([git_exe, 'apply', '--whitespace=nowarn', str(pfile)],
-                  cwd=STAGE, env=patch_env)
-        combined = (res.stdout or '') + (res.stderr or '')
-        if 'Skipped patch' in combined:
-            raise SystemExit('stage patch was skipped (%s):\n%s' %
-                             (pfile.name, combined.strip()))
+        _git_apply(git_exe, pfile, STAGE, 'stage')
         for t in targets:
             if t not in patched:
                 patched.append(t)
