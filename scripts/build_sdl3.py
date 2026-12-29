@@ -338,6 +338,7 @@ def build_arch_linux(arch: str, src_dir: Path, keep_build: bool, build_root: Pat
         '-DSDL_WAYLAND_SHARED=ON',
         '-DSDL_X11=ON',
         '-DSDL_X11_SHARED=ON',
+        '-DSDL_X11_XTEST=OFF',
         '-DSDL_DBUS=ON',
         '-DSDL_IBUS=ON',
         '-DSDL_LOCALE=OFF',
@@ -367,7 +368,7 @@ def build_arch_linux(arch: str, src_dir: Path, keep_build: bool, build_root: Pat
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--arch', choices=['x64', 'x86', 'all'], default='x64')
+    ap.add_argument('--arch', choices=['x64', 'x86', 'arm64', 'all'], default='x64')
     ap.add_argument('--version', default=DEFAULT_VERSION)
     ap.add_argument('--sha256', default=DEFAULT_SHA256)
     ap.add_argument('--force', action='store_true')
@@ -383,9 +384,9 @@ def main():
     else:
         build_root = Path(args.build_root).resolve() if args.build_root else Path(tempfile.gettempdir())
         build_root.mkdir(parents=True, exist_ok=True)
-        if args.arch != 'x64':
-            raise SystemExit('Linux minimal static SDL3 build currently supports --arch=x64 only')
-        build_arch_linux('x64', src_dir, args.keep_build, build_root)
+        if args.arch not in ('x64', 'arm64'):
+            raise SystemExit('Linux minimal static SDL3 build currently supports --arch=x64 or --arch=arm64 only')
+        build_arch_linux(args.arch, src_dir, args.keep_build, build_root)
 
 
 if __name__ == '__main__':

@@ -298,6 +298,19 @@ def _subproject_dirs(include_optional=False):
     return out
 
 
+def _find_git():
+    p = shutil.which('git') or shutil.which('git.exe')
+    if p:
+        return p
+    if IS_WIN:
+        for cand in (UCRT / 'bin' / 'git.exe',
+                     Path(r'C:/msys64/usr/bin/git.exe'),
+                     Path(r'C:/Program Files/Git/cmd/git.exe')):
+            if cand.is_file():
+                return str(cand)
+    return 'git'
+
+
 def fetch_subprojects(force=False, include_optional=False):
     """Materialize upstream/subprojects/{lexbor,quickjs,wuffs-*} via HTTPS
     codeload archives and apply official packagefiles + diff_files patches."""
@@ -307,7 +320,7 @@ def fetch_subprojects(force=False, include_optional=False):
     if not sub_root.is_dir():
         raise SystemExit('missing %s' % sub_root)
 
-    git_exe = shutil.which('git') or str(UCRT / 'bin' / 'git.exe')
+    git_exe = _find_git()
     for wrap, sec, cfg, target_dir in _subproject_dirs(include_optional=include_optional):
         if target_dir.is_dir() and not force:
             print('  [SKIP] %s already materialized (use --force to re-fetch)' % target_dir.name)
@@ -378,7 +391,7 @@ def apply_stage_patches():
     patches_dir = OVERLAY / 'patches'
     if not patches_dir.is_dir():
         return patched
-    git_exe = shutil.which('git') or (str(UCRT / 'bin' / 'git.exe') if IS_WIN else 'git')
+    git_exe = _find_git()
     patch_env = win_env()
     patch_env['GIT_CEILING_DIRECTORIES'] = str(STAGE.parent)
     for pfile in sorted(patches_dir.glob('*.patch')):
@@ -627,6 +640,20 @@ def gate_deps(exe, offline, arch='x64', semi_static=False):
         print('    %s (PE Subsystem: %s Windows GUI)' % (
             '0 third-party DLL: OK' if offline
             else '(lite target: third-party DLLs expected)', sub))
+    elif HOST_OS == 'darwin':
+        otool = shutil.which('otool') or 'otool'
+        out = run([otool, '-L', exe]).stdout
+        libs = []
+        for line in out.splitlines()[1:]:
+            line = line.strip()
+            if not line:
+                continue
+            libs.append(line.split(' (', 1)[0])
+        allowed_prefixes = ('/System/Library/', '/usr/lib/', '/opt/homebrew/', '/usr/local/', '@rpath/', '@loader_path/')
+        bad = [s for s in libs if not s.startswith(allowed_prefixes)]
+        if offline and bad:
+            raise SystemExit('UNEXPECTED MACOS DYLIB: %s' % ', '.join(bad))
+        print('    %d dylibs OK (macOS otool verified): %s' % (len(libs), ', '.join(libs[:8]) + (' ...' if len(libs) > 8 else '')))
     else:
         readelf = shutil.which('readelf') or 'readelf'
         ldd = shutil.which('ldd') or 'ldd'
@@ -1037,10 +1064,16 @@ def _write_sdk_package_files(sdk_dir, lib_subdir, has_headless, is_win, semi_sta
                     '-lversion -lsetupapi -lbcrypt -ladvapi32 -luser32 -lws2_32 -lmsimg32 -lm')
         hl_libs = ('-lgdi32 -lole32 -loleaut32 -luuid -ladvapi32 -luser32 '
                    '-lws2_32 -lmsimg32 -lshell32 -lbcrypt -lm')
+        posix_reqs = ''
+        posix_link = ''
+    elif HOST_OS == 'darwin':
+        base_reqs = 'glib-2.0 gobject-2.0 gio-2.0 cairo harfbuzz fontconfig freetype2 zlib'
+        posix_reqs = base_reqs + ' sdl3 fribidi'
+        posix_link = '-lpthread -lm -lc++'
     else:
         base_reqs = 'glib-2.0 gobject-2.0 gio-2.0 cairo harfbuzz fontconfig freetype2 zlib'
-        sdk_libs = '-ldl -lpthread -lm -lstdc++'
-        hl_libs = '-ldl -lpthread -lm -lstdc++'
+        posix_reqs = base_reqs + ('' if semi_static else ' sdl3 libseccomp fribidi')
+        posix_link = '-ldl -lpthread -lm -lstdc++'
 
     (pc_dir / 'northstar-gui-sdk.pc').write_text(
         'prefix=${pcfiledir}/../../..\n'
@@ -1049,9 +1082,9 @@ def _write_sdk_package_files(sdk_dir, lib_subdir, has_headless, is_win, semi_sta
         'Name: northstar-gui-sdk\n'
         'Description: Northstar GUI embedded HTML/CSS/JS desktop SDK\n'
         'Version: 1.2.0\n'
-        + ('' if is_win else ('Requires: ' + base_reqs + ('' if semi_static else ' sdl3 libseccomp fribidi') + '\n'))
+        + ('' if is_win else ('Requires: ' + posix_reqs + '\n'))
         + 'Cflags: -I${includedir}\n'
-        'Libs: -L${libdir} -lnorthstar_gui_sdk ' + (sdk_libs if is_win else '-ldl -lpthread -lm -lstdc++') + '\n',
+        'Libs: -L${libdir} -lnorthstar_gui_sdk ' + (sdk_libs if is_win else posix_link) + '\n',
         encoding='utf-8',
     )
     if has_headless:
@@ -1064,7 +1097,7 @@ def _write_sdk_package_files(sdk_dir, lib_subdir, has_headless, is_win, semi_sta
             'Version: 1.2.0\n'
             + ('' if is_win else ('Requires: ' + base_reqs + '\n'))
             + 'Cflags: -I${includedir}\n'
-            'Libs: -L${libdir} -lnorthstar_gui_headless ' + (hl_libs if is_win else '-ldl -lpthread -lm -lstdc++') + '\n',
+            'Libs: -L${libdir} -lnorthstar_gui_headless ' + (hl_libs if is_win else posix_link) + '\n',
             encoding='utf-8',
         )
 
@@ -1144,10 +1177,34 @@ def _export_windows_dll(tc, arch, archive_a, header_h, sdk_lib, base_name, sys_l
         dll_path, dll_path.stat().st_size / (1024.0 * 1024.0), len(syms), lib_path.name))
 
 
+def _find_linux_static_extras():
+    """Locate multiarch static archives for Linux semi-static bundling."""
+    names = ('libseccomp.a', 'libfribidi.a', 'libthai.a', 'libdatrie.a')
+    search_dirs = []
+    for pkg in ('libseccomp', 'fribidi', 'libthai'):
+        r = subprocess.run(['pkg-config', '--variable=libdir', pkg], capture_output=True, text=True)
+        if r.returncode == 0 and r.stdout.strip():
+            d = Path(r.stdout.strip())
+            if d not in search_dirs:
+                search_dirs.append(d)
+    for d in sorted(Path('/usr/lib').glob('*-linux-gnu')):
+        if d not in search_dirs:
+            search_dirs.append(d)
+    found = []
+    for name in names:
+        for d in search_dirs:
+            p = d / name
+            if p.is_file():
+                found.append(p)
+                break
+    return found
+
+
 def export_sdk_linux(build_dir, out_dir, arch='x64', semi_static=False):
-    print('== [SDK] export standalone Linux SDK (%s, semi_static=%s) ==' % (arch, semi_static))
+    label = 'macOS' if HOST_OS == 'darwin' else 'Linux'
+    print('== [SDK] export standalone %s SDK (%s, semi_static=%s) ==' % (label, arch, semi_static))
     out_dir = Path(out_dir).resolve()
-    lib_subdir = 'linux-' + arch
+    lib_subdir = ('darwin-' if HOST_OS == 'darwin' else 'linux-') + arch
     core_a = build_dir / 'src/lite/libnorthstar-gui-core.a'
     headless_a = build_dir / 'src/lite/libnorthstar-gui-headless.a'
     wtl_a = build_dir / 'src/web-text-lib/libweb-text-lib.a'
@@ -1158,35 +1215,21 @@ def export_sdk_linux(build_dir, out_dir, arch='x64', semi_static=False):
     wuffs_cands = list(build_dir.glob('subprojects/wuffs*/libwuffs.a'))
     plmpeg_a = build_dir / 'subprojects/plmpeg/libplmpeg.a'
     if not core_a.is_file() or not wuffs_cands:
-        raise SystemExit('Linux SDK export missing core/wuffs archive in %s' % build_dir)
+        raise SystemExit('%s SDK export missing core/wuffs archive in %s' % (label, build_dir))
 
     base_libs = [core_a, wtl_a, wtl_cairo_a, wtl_fc_a, lexbor_a, quickjs_a, wuffs_cands[0]]
     if plmpeg_a.is_file():
         base_libs.append(plmpeg_a)
-    if semi_static:
+    extras = _find_linux_static_extras() if (semi_static and HOST_OS == 'linux') else []
+    if semi_static and HOST_OS == 'linux':
         sdl3_a = DEPS / ('sdl3-linux-' + arch) / 'lib/libSDL3.a'
         if not sdl3_a.is_file():
             raise SystemExit('Linux semi-static SDK export missing %s' % sdl3_a)
-        sdk_libs = list(base_libs) + [sdl3_a]
-        for extra in ('/usr/lib/x86_64-linux-gnu/libseccomp.a',
-                      '/usr/lib/x86_64-linux-gnu/libfribidi.a',
-                      '/usr/lib/x86_64-linux-gnu/libthai.a',
-                      '/usr/lib/x86_64-linux-gnu/libdatrie.a'):
-            ep = Path(extra)
-            if ep.is_file():
-                sdk_libs.append(ep)
+        sdk_libs = list(base_libs) + [sdl3_a] + extras
     else:
         sdk_libs = list(base_libs)
 
-    hl_libs = [headless_a if lib == core_a else lib for lib in base_libs]
-    if semi_static:
-        for extra in ('/usr/lib/x86_64-linux-gnu/libseccomp.a',
-                      '/usr/lib/x86_64-linux-gnu/libfribidi.a',
-                      '/usr/lib/x86_64-linux-gnu/libthai.a',
-                      '/usr/lib/x86_64-linux-gnu/libdatrie.a'):
-            ep = Path(extra)
-            if ep.is_file():
-                hl_libs.append(ep)
+    hl_libs = [headless_a if lib == core_a else lib for lib in base_libs] + extras
 
     sdk_inc = out_dir / 'include'
     sdk_lib = out_dir / 'lib' / lib_subdir
@@ -1198,14 +1241,20 @@ def export_sdk_linux(build_dir, out_dir, arch='x64', semi_static=False):
     ar_exe = shutil.which('ar') or 'ar'
     ranlib_exe = shutil.which('ranlib') or 'ranlib'
     strip_exe = shutil.which('strip')
+    libtool_exe = shutil.which('libtool') if HOST_OS == 'darwin' else None
 
     def merge(target_a, items):
         if target_a.exists():
             target_a.unlink()
+        existing = [str(Path(it)) for it in items if Path(it).is_file()]
+        if HOST_OS == 'darwin' and libtool_exe:
+            run([libtool_exe, '-static', '-o', str(target_a)] + existing)
+            if strip_exe:
+                run([strip_exe, '-S', target_a])
+            return
         lines = ['CREATE %s' % target_a.as_posix()]
-        for it in items:
-            if Path(it).is_file():
-                lines.append('ADDLIB %s' % Path(it).as_posix())
+        for it in existing:
+            lines.append('ADDLIB %s' % Path(it).as_posix())
         lines += ['SAVE', 'END', '']
         r = subprocess.run([ar_exe, '-M'], input='\n'.join(lines),
                            capture_output=True, text=True,
@@ -1455,7 +1504,8 @@ def doctor(arch='x64'):
             cc = _detect_c_compiler(tc, a)
             chk(cc.name + tag, cc)
     else:
-        for tool in ('meson', 'ninja', 'gcc', 'readelf', 'pkg-config'):
+        tools = ('meson', 'ninja', 'clang', 'otool', 'pkg-config') if HOST_OS == 'darwin' else ('meson', 'ninja', 'gcc', 'readelf', 'pkg-config')
+        for tool in tools:
             p = shutil.which(tool)
             chk(tool, p or tool)
     chk('python', sys.executable)
@@ -1508,8 +1558,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--target', choices=['offline', 'lite', 'baseline'],
                     default='offline')
-    ap.add_argument('--arch', choices=['x64', 'x86', 'all'], default='x64',
-                    help='target architecture: x64 (UCRT64), x86 (MinGW32), or all')
+    ap.add_argument('--arch', choices=['x64', 'x86', 'arm64', 'all'], default='x64',
+                    help='target architecture: x64, x86 (Win MinGW32), arm64 (Linux/macOS), or all (Win x64+x86)')
     ap.add_argument('--build-root', default=None,
                     help='override root for stage/ and build dirs (e.g. ~/.cache/ns-build on WSL2)')
     ap.add_argument('--verify', action='store_true')

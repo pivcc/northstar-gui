@@ -2,41 +2,89 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, feat/multi-platform-ci]
   pull_request:
     branches: [main]
 
 jobs:
-  linux-x64:
-    runs-on: ubuntu-latest
+  linux:
+    name: linux-${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: true
       - name: Build Ubuntu 24.04 semi-static builder image
         run: docker build -f scripts/docker/Dockerfile.ubuntu2404 -t northstar-gui-builder:24.04 .
-      - name: Build, verify and export SDK (Linux x64 semi-static)
+      - name: Build, verify and export SDK (Linux ${{ matrix.arch }} semi-static)
         run: docker run --rm -v "$PWD:/src" -w /src northstar-gui-builder:24.04
-      - name: Run SDK, headless tests and --http-backend=none (Linux x64)
+      - name: Run SDK, headless tests and --http-backend=none (Linux ${{ matrix.arch }})
         run: |
-          docker run --rm -v "$PWD:/src" -w /src northstar-gui-builder:24.04 bash -lc '
+          docker run --rm -e ARCH="${{ matrix.arch }}" -v "$PWD:/src" -w /src northstar-gui-builder:24.04 bash -lc '
             set -euo pipefail
             python3 scripts/build.py --doctor
-            PKG_CONFIG_PATH="$PWD/dist/sdk/lib/linux-x64/pkgconfig" \
+            PKG_CONFIG_PATH="$PWD/dist/sdk/lib/linux-${ARCH}/pkgconfig" \
               gcc -Os -Wall -Wextra tests/test_headless_multi.c \
-              $(PKG_CONFIG_PATH="$PWD/dist/sdk/lib/linux-x64/pkgconfig" pkg-config --cflags --libs northstar-gui-headless) \
+              $(PKG_CONFIG_PATH="$PWD/dist/sdk/lib/linux-${ARCH}/pkgconfig" pkg-config --cflags --libs northstar-gui-headless) \
               -o /tmp/test_headless_multi && /tmp/test_headless_multi
             echo "void lite_view_eval(void *v,const char *j){(void)v;(void)j;} int lite_view_generation(void *v){(void)v;return 0;} const char *lite_view_url(void *v){(void)v;return \"http://localhost/\";}" > /tmp/view_stubs.c
             CFLAGS="$(pkg-config --cflags glib-2.0)"
             LIBS="$(pkg-config --libs glib-2.0)"
-            python3 scripts/build.py --target=offline --semi-static --http-backend=none --verify --dist /tmp/ns-dist-none --build-root /tmp/ns-build
+            MD5_ARG=
+            if [ "$ARCH" != x64 ]; then MD5_ARG=--no-md5-gate; fi
+            python3 scripts/build.py --target=offline --arch="$ARCH" --semi-static --http-backend=none --verify $MD5_ARG --dist /tmp/ns-dist-none --build-root /tmp/ns-build
             gcc -Os -Wall -Wextra -I overlay/src/lite -I dist/sdk/include -I /tmp/ns-build/stage/src -I /tmp/ns-build/stage/src/lite -DCURL_STATICLIB $CFLAGS tests/test_sdk_units.c /tmp/view_stubs.c overlay/src/lite/lite_host.c overlay/src/lite/platform/platform_posix.c overlay/src/offline_net_shim.c -ldl -lm -lpthread $LIBS -o /tmp/test_units_sys && /tmp/test_units_sys
             gcc -Os -Wall -Wextra -DNS_GUI_HTTP_BACKEND_NONE=1 -I overlay/src/lite -I dist/sdk/include -I /tmp/ns-build/stage/src -I /tmp/ns-build/stage/src/lite -DCURL_STATICLIB $CFLAGS tests/test_sdk_units.c /tmp/view_stubs.c overlay/src/lite/lite_host.c overlay/src/lite/platform/platform_posix.c overlay/src/offline_net_shim.c -ldl -lm -lpthread $LIBS -o /tmp/test_units_none && /tmp/test_units_none
             g++ -std=c++17 -fsyntax-only -Wall -Wextra -I dist/sdk/include examples/sdk-demo/src/main.cpp
             gcc -std=c11 -fsyntax-only -Wall -Wextra -I dist/sdk/include examples/sdk-demo/src/main_c_minimal.c
           '
 
-  windows-x64:
+  windows:
+    name: windows-${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            msystem: UCRT64
+            msvc_arch: x64
+            pkgs: >-
+              mingw-w64-ucrt-x86_64-gcc
+              mingw-w64-ucrt-x86_64-meson
+              mingw-w64-ucrt-x86_64-ninja
+              mingw-w64-ucrt-x86_64-cmake
+              mingw-w64-ucrt-x86_64-pkgconf
+              mingw-w64-ucrt-x86_64-glib2
+              mingw-w64-ucrt-x86_64-pixman
+              mingw-w64-ucrt-x86_64-libpng
+              mingw-w64-ucrt-x86_64-zlib
+              mingw-w64-ucrt-x86_64-libffi
+              mingw-w64-ucrt-x86_64-pcre2
+              mingw-w64-ucrt-x86_64-python
+              git
+          - arch: x86
+            msystem: MINGW32
+            msvc_arch: x86
+            pkgs: >-
+              mingw-w64-i686-gcc
+              mingw-w64-i686-meson
+              mingw-w64-i686-ninja
+              mingw-w64-i686-cmake
+              mingw-w64-i686-pkgconf
+              mingw-w64-i686-glib2
+              mingw-w64-i686-zlib
+              mingw-w64-i686-libffi
+              mingw-w64-i686-pcre2
+              mingw-w64-i686-python
+              git
     runs-on: windows-latest
     defaults:
       run:
@@ -47,23 +95,11 @@ jobs:
           submodules: true
       - uses: msys2/setup-msys2@v2
         with:
-          msystem: UCRT64
-          install: >-
-            mingw-w64-ucrt-x86_64-gcc
-            mingw-w64-ucrt-x86_64-meson
-            mingw-w64-ucrt-x86_64-ninja
-            mingw-w64-ucrt-x86_64-cmake
-            mingw-w64-ucrt-x86_64-pkgconf
-            mingw-w64-ucrt-x86_64-glib2
-            mingw-w64-ucrt-x86_64-pixman
-            mingw-w64-ucrt-x86_64-libpng
-            mingw-w64-ucrt-x86_64-zlib
-            mingw-w64-ucrt-x86_64-libffi
-            mingw-w64-ucrt-x86_64-pcre2
-            mingw-w64-ucrt-x86_64-python
-      - name: Bootstrap, verify and export SDK (Windows x64)
-        run: python scripts/build.py --bootstrap --target=offline --verify --export-sdk
-      - name: Run SDK & headless tests (Windows x64)
+          msystem: ${{ matrix.msystem }}
+          install: ${{ matrix.pkgs }}
+      - name: Bootstrap, verify and export SDK (Windows ${{ matrix.arch }})
+        run: python scripts/build.py --bootstrap --target=offline --arch=${{ matrix.arch }} --verify --export-sdk
+      - name: Run SDK & headless tests (Windows ${{ matrix.arch }})
         run: |
           set -euo pipefail
           echo 'void lite_view_eval(void *v,const char *j){(void)v;(void)j;} int lite_view_generation(void *v){(void)v;return 0;} const char *lite_view_url(void *v){(void)v;return "http://localhost/";}' > /tmp/view_stubs.c
@@ -73,17 +109,43 @@ jobs:
           gcc -Os -Wall -Wextra -DNS_GUI_HTTP_BACKEND_NONE=1 -I overlay/src/lite -I dist/sdk/include -I build/stage/src -I build/stage/src/lite -DCURL_STATICLIB $CFLAGS tests/test_sdk_units.c /tmp/view_stubs.c overlay/src/lite/lite_host.c overlay/src/lite/platform/platform_win32.c overlay/src/offline_net_shim.c -lws2_32 -liphlpapi -lole32 -luuid -lshlwapi -lwinmm -lshell32 -o /tmp/test_units_none.exe $LIBS && /tmp/test_units_none.exe
           g++ -std=c++17 -fsyntax-only -Wall -Wextra -I dist/sdk/include examples/sdk-demo/src/main.cpp
           gcc -std=c11 -fsyntax-only -Wall -Wextra -I dist/sdk/include examples/sdk-demo/src/main_c_minimal.c
-      - name: Verify --http-backend=none (Windows x64)
-        run: python scripts/build.py --target=offline --http-backend=none --verify --dist build/dist-http-none
+      - name: Verify --http-backend=none (Windows ${{ matrix.arch }})
+        run: python scripts/build.py --target=offline --arch=${{ matrix.arch }} --http-backend=none --verify --dist build/dist-http-none-${{ matrix.arch }}
       - uses: ilammy/msvc-dev-cmd@v1
         with:
-          arch: x64
-      - name: Verify MSVC cl.exe DLL/LIB consumption (Windows x64)
+          arch: ${{ matrix.msvc_arch }}
+      - name: Verify MSVC cl.exe DLL/LIB consumption (Windows ${{ matrix.arch }})
         shell: cmd
         run: |
-          cl /nologo /std:c11 /O2 /utf-8 /DNS_GUI_USE_SHARED /I dist\sdk\include examples\sdk-headless-snapshot\main.c /Fe:build\msvc_hs_c.exe /Fo:build\msvc_hs_c.obj /link dist\sdk\lib\x64\northstar_gui_headless.lib || exit /b 1
-          cl /nologo /std:c++17 /EHsc /O2 /utf-8 /DNS_GUI_USE_SHARED /I dist\sdk\include examples\sdk-headless-snapshot\main.cpp /Fe:build\msvc_hs_cpp.exe /Fo:build\msvc_hs_cpp.obj /link dist\sdk\lib\x64\northstar_gui_headless.lib || exit /b 1
-          cl /nologo /std:c++17 /EHsc /O2 /utf-8 /DNS_GUI_USE_SHARED /I dist\sdk\include examples\sdk-demo\src\main.cpp /Fe:build\msvc_demo.exe /Fo:build\msvc_demo.obj /link dist\sdk\lib\x64\northstar_gui_sdk.lib shell32.lib /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup || exit /b 1
-          copy /y dist\sdk\lib\x64\northstar_gui_headless.dll build\ >nul || exit /b 1
+          cl /nologo /std:c11 /O2 /utf-8 /DNS_GUI_USE_SHARED /I dist\sdk\include examples\sdk-headless-snapshot\main.c /Fe:build\msvc_hs_c.exe /Fo:build\msvc_hs_c.obj /link dist\sdk\lib\${{ matrix.arch }}\northstar_gui_headless.lib || exit /b 1
+          cl /nologo /std:c++17 /EHsc /O2 /utf-8 /DNS_GUI_USE_SHARED /I dist\sdk\include examples\sdk-headless-snapshot\main.cpp /Fe:build\msvc_hs_cpp.exe /Fo:build\msvc_hs_cpp.obj /link dist\sdk\lib\${{ matrix.arch }}\northstar_gui_headless.lib || exit /b 1
+          cl /nologo /std:c++17 /EHsc /O2 /utf-8 /DNS_GUI_USE_SHARED /I dist\sdk\include examples\sdk-demo\src\main.cpp /Fe:build\msvc_demo.exe /Fo:build\msvc_demo.obj /link dist\sdk\lib\${{ matrix.arch }}\northstar_gui_sdk.lib shell32.lib /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup || exit /b 1
+          copy /y dist\sdk\lib\${{ matrix.arch }}\northstar_gui_headless.dll build\ >nul || exit /b 1
           build\msvc_hs_c.exe build\msvc_c.png || exit /b 1
           build\msvc_hs_cpp.exe build\msvc_cpp.png || exit /b 1
+
+  macos-arm64:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: Install Homebrew dependencies
+        run: |
+          brew install meson ninja cmake pkg-config glib cairo harfbuzz fribidi \
+            fontconfig freetype sdl3 curl libpsl openssl@3 sqlite
+      - name: Fetch subprojects & doctor
+        run: |
+          python3 scripts/build.py --fetch-subprojects
+          python3 scripts/build.py --doctor --arch=arm64
+      - name: Build, verify and export SDK (macOS arm64)
+        run: |
+          export PKG_CONFIG_PATH="$(brew --prefix openssl@3)/lib/pkgconfig:$(brew --prefix curl)/lib/pkgconfig:$(brew --prefix sqlite)/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+          python3 scripts/build.py --target=offline --arch=arm64 --no-md5-gate --verify --export-sdk --build-root /tmp/ns-build
+      - name: Run SDK & headless tests (macOS arm64)
+        run: |
+          export PKG_CONFIG_PATH="$PWD/dist/sdk/lib/darwin-arm64/pkgconfig:$(brew --prefix openssl@3)/lib/pkgconfig:$(brew --prefix curl)/lib/pkgconfig:$(brew --prefix sqlite)/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+          clang -Os -Wall -Wextra tests/test_headless_multi.c $(pkg-config --cflags --libs northstar-gui-headless) -o /tmp/test_headless_multi
+          /tmp/test_headless_multi
+          echo 'void lite_view_eval(void *v,const char *j){(void)v;(void)j;} int lite_view_generation(void *v){(void)v;return 0;} const char *lite_view_url(void *v){(void)v;return "http://localhost/";}' > /tmp/view_stubs.c
+          clang -Os -Wall -Wextra -I overlay/src/lite -I dist/sdk/include -I /tmp/ns-build/stage/src -I /tmp/ns-build/stage/src/lite -DCURL_STATICLIB $(pkg-config --cflags glib-2.0) tests/test_sdk_units.c /tmp/view_stubs.c overlay/src/lite/lite_host.c overlay/src/lite/platform/platform_posix.c overlay/src/offline_net_shim.c -lpthread -lm $(pkg-config --libs glib-2.0) -o /tmp/test_units_sys && /tmp/test_units_sys
