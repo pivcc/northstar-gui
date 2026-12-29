@@ -24,6 +24,7 @@ jobs:
               mingw-w64-ucrt-x86_64-cmake
               mingw-w64-ucrt-x86_64-pkgconf
               mingw-w64-ucrt-x86_64-glib2
+              mingw-w64-ucrt-x86_64-cairo
               mingw-w64-ucrt-x86_64-pixman
               mingw-w64-ucrt-x86_64-libpng
               mingw-w64-ucrt-x86_64-zlib

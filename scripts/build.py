@@ -1476,7 +1476,7 @@ def _bootstrap_deps(arches, semi_static=False, include_optional=False, force=Fal
                 run(cmd, env=os.environ.copy())
 
 
-def doctor(arch='x64'):
+def doctor(arch='x64', semi_static=False):
     """Preflight: verify the toolchain, static archives, subprojects and inputs exist."""
     arches = ['x64', 'x86'] if arch == 'all' else [arch]
     print('== doctor: environment check (arch=%s) ==' % arch)
@@ -1544,12 +1544,18 @@ def doctor(arch='x64'):
             print('  [OK] %-32s %s' % ('sdl3 minimal static .a (x86)',
                                        DEPS / 'sdl3-x86' / 'lib' / 'libSDL3.a'))
     else:
-        for pkg in ('glib-2.0', 'gobject-2.0', 'gio-2.0', 'cairo', 'sdl3',
-                    'harfbuzz', 'fribidi', 'fontconfig', 'freetype2'):
+        pkgs = ['glib-2.0', 'gobject-2.0', 'gio-2.0', 'cairo',
+                'harfbuzz', 'fribidi', 'fontconfig', 'freetype2']
+        if not semi_static:
+            pkgs.append('sdl3')
+        for pkg in pkgs:
             r = subprocess.run(['pkg-config', '--exists', pkg])
             print('  [%s] %-32s %s' % ('OK' if r.returncode == 0 else 'MISS', 'pkg: ' + pkg, pkg))
             if r.returncode != 0:
                 ok = False
+        if semi_static:
+            sdl_a = DEPS / ('sdl3-linux-' + arches[0]) / 'lib' / 'libSDL3.a'
+            chk('sdl3 minimal static .a (%s)' % arches[0], sdl_a)
     print('== doctor: %s ==' % ('ALL OK' if ok else 'MISSING ITEMS ABOVE'))
     return 0 if ok else 1
 
@@ -1621,7 +1627,7 @@ def main():
             return
 
     if a.doctor:
-        sys.exit(doctor(arch=a.arch))
+        sys.exit(doctor(arch=a.arch, semi_static=a.semi_static))
 
     if a.target == 'baseline':
         print('baseline: official snapshot at %s (read-only).' % UPSTREAM)
