@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Northstar GUI SDK Demo</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: #10151f;
+    color: #edf2f7;
+    font-family: "Microsoft YaHei", "Noto Sans CJK SC", "Segoe UI", sans-serif;
+    user-select: none;
+  }
+  .titlebar {
+    height: 42px;
+    padding: 0 14px 0 18px;
+    background: #171f2e;
+    border-bottom: 1px solid #28354d;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .brand { font-size: 14px; font-weight: 700; color: #f2cb78; letter-spacing: 0.04em; }
+  .win-btns { display: flex; gap: 8px; }
+  .win-btn {
+    width: 30px; height: 26px; border: 1px solid #324361; border-radius: 6px;
+    background: #1d273a; color: #cbd5e1; font-size: 14px; cursor: pointer;
+  }
+  .win-btn:hover { background: #2a3954; color: #fff; }
+  .win-btn.close:hover { background: #c92a2a; border-color: #e03131; }
+  .main { padding: 26px 32px; }
+  h1 { margin: 0 0 8px; font-size: 24px; color: #f8fafc; }
+  .sub { margin: 0 0 20px; color: #94a3b8; font-size: 14px; line-height: 1.5; }
+  .card {
+    background: #182132;
+    border: 1px solid #2b3a55;
+    border-radius: 12px;
+    padding: 16px 20px;
+    margin-bottom: 14px;
+  }
+  .label { font-size: 12px; color: #8da2c0; margin-bottom: 6px; }
+  .val { font-size: 14px; color: #69db7c; font-family: Consolas, "Microsoft YaHei", monospace; }
+  .bar-wrap {
+    margin-top: 10px;
+    height: 10px;
+    background: #0f1623;
+    border: 1px solid #2b3a55;
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .bar-fill {
+    height: 100%;
+    width: 0%;
+    background: #f59e0b;
+    border-radius: 999px;
+  }
+  .actions { display: flex; gap: 12px; margin-top: 18px; }
+  .btn-primary {
+    padding: 10px 22px; border: 0; border-radius: 8px; cursor: pointer;
+    background: #d97706; color: #fff; font-size: 15px; font-weight: 700;
+  }
+  .btn-primary:hover { background: #f59e0b; }
+  .btn-sec {
+    padding: 10px 18px; border: 1px solid #3b4f73; border-radius: 8px; cursor: pointer;
+    background: #1f2b40; color: #e2e8f0; font-size: 14px;
+  }
+  .btn-sec:hover { background: #2a3a57; }
+</style>
+</head>
+<body>
+  <div class="titlebar" id="titlebar">
+    <div class="brand">Northstar GUI SDK · C/C++ ↔ JS Bridge Demo</div>
+    <div class="win-btns">
+      <button class="win-btn" id="btn-min" title="Minimize">－</button>
+      <button class="win-btn close" id="btn-close" title="Close">×</button>
+    </div>
+  </div>
+
+  <div class="main">
+    <h1>Static SDK Starter Demo</h1>
+    <p class="sub">Single archive libnorthstar_gui_sdk.a (0 third-party DLLs on Windows), demonstrating command routing, async worker reply, and native event push.</p>
+
+    <div class="card">
+      <div class="label">1. Sync call — window.host.call("getAppInfo")</div>
+      <div class="val" id="app-info">Connecting to native host...</div>
+    </div>
+
+    <div class="card">
+      <div class="label">2. Async worker + event push — call("checkUpdate") + on("taskProgress")</div>
+      <div class="val" id="update-info">Waiting...</div>
+      <div class="bar-wrap"><div class="bar-fill" id="update-bar"></div></div>
+    </div>
+
+    <div class="card">
+      <div class="label">3. Parameter passing — window.host.call("runAction", { target, mode })</div>
+      <div class="val" id="cmd-out">Click "Run Action" to test</div>
+    </div>
+
+    <div class="actions">
+      <button class="btn-primary" id="btn-run">Run Action</button>
+      <button class="btn-sec" id="btn-update">Re-run Async Task</button>
+      <button class="btn-sec" id="btn-refresh">Refresh Host Info</button>
+    </div>
+  </div>
+
+  <script>
+    function refreshInfo() {
+      window.host.call("getAppInfo", {}).then(function (res) {
+        document.getElementById("app-info").textContent =
+          "OK | app=" + res.app + " | lang=" + res.lang + " | arch=" + res.arch +
+          " | engine=" + res.engine + " | pid=" + res.pid + " | clicks=" + res.clicks;
+      }).catch(function (err) {
+        document.getElementById("app-info").textContent = "ERR: " + err.message;
+      });
+    }
+
+    function runUpdateCheck(stepMs) {
+      document.getElementById("update-bar").style.width = "0%";
+      document.getElementById("update-info").textContent = "Starting background worker...";
+      window.host.call("checkUpdate", { stepMs: stepMs }).then(function (res) {
+        document.getElementById("update-info").textContent =
+          "ASYNC OK | version=" + res.version + " | files=" + res.checkedFiles +
+          " | upToDate=" + res.upToDate;
+      }).catch(function (err) {
+        document.getElementById("update-info").textContent = "ERR: " + err.message;
+      });
+    }
+
+    function bindEvents() {
+      document.getElementById("btn-min").addEventListener("click", function () {
+        window.host.minimize();
+      });
+      document.getElementById("btn-close").addEventListener("click", function () {
+        window.host.close();
+      });
+      document.getElementById("titlebar").addEventListener("mousedown", function (e) {
+        if (e.target && e.target.tagName !== "BUTTON")
+          window.host.startDrag();
+      });
+      window.host.on("taskProgress", function (ev) {
+        var pct = (ev && typeof ev.pct === "number") ? ev.pct : 0;
+        document.getElementById("update-bar").style.width = pct + "%";
+        document.getElementById("update-info").textContent =
+          "PUSH " + pct + "% | " + (ev && ev.msg ? ev.msg : "");
+      });
+      document.getElementById("btn-refresh").addEventListener("click", refreshInfo);
+      document.getElementById("btn-update").addEventListener("click", function () {
+        runUpdateCheck(220);
+      });
+      document.getElementById("btn-run").addEventListener("click", function () {
+        window.host.call("runAction", { target: "profile-1", mode: "fast" })
+          .then(function (res) {
+            document.getElementById("cmd-out").textContent =
+              "OK | clicks=" + res.clicks +
+              " | target=" + (res.target || "-") + " | mode=" + (res.mode || "-");
+            refreshInfo();
+          })
+          .catch(function (err) {
+            document.getElementById("cmd-out").textContent = "ERR: " + err.message;
+          });
+      });
+      refreshInfo();
+      runUpdateCheck(40);
+    }
+
+    if (window.host && window.host.call) bindEvents();
+    else window.addEventListener("hostready", bindEvents);
+  </script>
+</body>
+</html>

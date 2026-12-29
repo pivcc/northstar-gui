@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Hello Northstar GUI</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 32px;
+    background: #0f141d;
+    color: #e6edf3;
+    font-family: "Microsoft YaHei", "Noto Sans CJK SC", "Segoe UI", sans-serif;
+  }
+  .panel {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 28px;
+    background: #161d29;
+    border: 1px solid #2b3648;
+    border-radius: 12px;
+  }
+  h1 { margin: 0 0 8px; font-size: 24px; color: #f8fafc; }
+  p { margin: 0 0 18px; color: #94a3b8; line-height: 1.6; }
+  .row { display: flex; gap: 10px; margin-bottom: 14px; }
+  input {
+    flex: 1;
+    padding: 9px 12px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    background: #0b1018;
+    color: #f8fafc;
+    font-size: 14px;
+  }
+  button {
+    padding: 9px 18px;
+    border: 0;
+    border-radius: 8px;
+    background: #2563eb;
+    color: #fff;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  button:hover { background: #3b82f6; }
+  .status {
+    padding: 12px 14px;
+    border-radius: 8px;
+    background: #0b1018;
+    border: 1px solid #243044;
+    font-family: Consolas, "Noto Sans Mono CJK SC", monospace;
+    font-size: 13px;
+    color: #7ee787;
+  }
+</style>
+</head>
+<body>
+  <div class="panel">
+    <h1>Hello Northstar GUI</h1>
+    <p>Minimal standalone HTML/CSS/JS UI example. Works directly on both Windows and Linux (WSL2) without a build step.</p>
+    <div class="row">
+      <input id="note" type="text" placeholder="Type text (CJK / IME supported)..." value="">
+      <button id="btn-echo">Echo</button>
+    </div>
+    <div class="status" id="out">Connecting to window.host...</div>
+  </div>
+  <script>
+    function show(msg) {
+      document.getElementById("out").textContent = msg;
+    }
+    function initHost() {
+      if (!window.host || !window.host.call) return;
+      window.host.call("info").then(function (d) {
+        show("host.info: version=" + d.version + " platform=" + d.platform +
+             " frameless=" + d.frameless + " allowLaunch=" + d.allowLaunch);
+      }).catch(function (e) {
+        show("host.info error: " + e.message);
+      });
+    }
+    document.getElementById("btn-echo").addEventListener("click", function () {
+      var v = document.getElementById("note").value.trim();
+      show("input: " + (v || "(empty)"));
+    });
+    if (window.host && window.host.call) initHost();
+    else window.addEventListener("hostready", initHost);
+  </script>
+</body>
+</html>

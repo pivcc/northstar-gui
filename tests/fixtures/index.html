@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Nordstjernen Lite - 离线界面框架</title>
+<style>
+  body { margin:0; padding:26px 30px 40px; background:#f4f6fa; color:#1f2430;
+         font-family:"Segoe UI","Microsoft YaHei",sans-serif; font-size:14px; }
+  h1 { margin:0 0 8px; font-size:28px; font-weight:700; }
+  h2 { margin:0 0 10px; font-size:17px; color:#0f4c81; }
+  h3 { margin:0 0 10px; font-size:15px; color:#132a44; }
+  p  { margin:0 0 6px; line-height:1.8; }
+  .hero { background:#132a44; color:#ffffff; padding:26px 30px;
+          border-radius:14px; border:1px solid #0d2036; }
+  .hero p { color:#b8cbdf; font-size:14px; }
+  .tag { color:#7fd1b9; font-weight:600; }
+  .section { margin-top:22px; }
+  .row { display:flex; gap:14px; }
+  .card { flex-grow:1; background:#ffffff; border:1px solid #dfe6ef;
+          border-radius:12px; padding:18px 20px; }
+  .card p { color:#4a5568; }
+  .muted { color:#8792a2; font-size:12px; }
+  .mono { font-family:Consolas,"Courier New",monospace; font-size:13px; }
+  .small { font-size:11px; }
+  .mid { font-size:15px; }
+  .big { font-size:21px; color:#132a44; line-height:1.9; }
+  .w600 { font-weight:600; }
+  .w700 { font-weight:700; }
+  hr { border:0; border-top:1px solid #dfe6ef; margin:16px 0; }
+  .swatches { display:flex; gap:8px; }
+  .sw { width:52px; height:30px; border-radius:6px; border:1px solid #d0d7e2; }
+  table { border-collapse:collapse; width:100%; font-size:13px; }
+  th, td { border:1px solid #dfe6ef; padding:7px 10px; text-align:left; }
+  th { background:#eef3f9; color:#132a44; font-weight:600; }
+  a { color:#0f4c81; }
+  .btn { background:#0f4c81; color:#ffffff; border:1px solid #0b3a63;
+         border-radius:8px; padding:8px 14px; font-size:14px; }
+  .foot { margin-top:22px; padding:14px 18px; background:#eef3f9;
+          border-radius:10px; color:#5a6779; font-size:12px; line-height:1.8; }
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <h1>Nordstjernen Lite</h1>
+  <p>离线 HTML / CSS 界面框架 · 单进程 · 无网络栈</p>
+  <p><span class="tag">不联网</span> · <span class="tag">零 JS 依赖</span> · <span class="tag">双击 exe 渲染同目录 index.html</span></p>
+</div>
+
+<div class="section">
+  <h2>一 · 中文与字体</h2>
+  <div class="row">
+    <div class="card">
+      <h3>字号阶梯 / 中英混排</h3>
+      <p class="small">11px · The quick brown fox 中文渲染测试</p>
+      <p class="mid">15px · The quick brown fox 中文渲染测试</p>
+      <p class="big">21px · 中文渲染测试</p>
+      <hr>
+      <p class="muted">细笔画汉字：国 哦 嘴 翻 瓣 赢 鑫 懿 曜 瀚 巍 朦</p>
+      <p class="muted">标点与数字：0123456789 ，。、；：？！（）【】《》</p>
+    </div>
+    <div class="card">
+      <h3>字重 / 等宽字体</h3>
+      <p>Regular 400 — 中文字体渲染测试</p>
+      <p class="w600">Semi 600 — 中文字体渲染测试</p>
+      <p class="w700">Bold 700 — 中文字体渲染测试</p>
+      <hr>
+      <p class="mono">Consolas / monospace: file: data: about:</p>
+      <p class="mono">NS_GUI_HOME_FILE "index.html"</p>
+      <p class="muted">中文走 Windows 原生 DirectWrite / GDI 字体匹配与回退链。</p>
+    </div>
+    <div class="card">
+      <h3>颜色 / 圆角 / 边框</h3>
+      <div class="swatches">
+        <div class="sw" style="background:#132a44"></div>
+        <div class="sw" style="background:#0f4c81"></div>
+        <div class="sw" style="background:#7fd1b9"></div>
+        <div class="sw" style="background:#f5a623"></div>
+        <div class="sw" style="background:#e35d6a"></div>
+      </div>
+      <hr>
+      <p>色块为固定 px 宽高 + border-radius，由引擎自绘。</p>
+      <p class="muted">卡片是 flex-grow:1 的三列布局，gap:14px。</p>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h2>二 · 布局与控件</h2>
+  <div class="row">
+    <div class="card">
+      <h3>表格</h3>
+      <table>
+        <tr><th>项目</th><th>值</th></tr>
+        <tr><td>入口页面</td><td>index.html</td></tr>
+        <tr><td>脚本</td><td>默认开启 (--no-js 关闭)</td></tr>
+        <tr><td>资源</td><td>无外部依赖</td></tr>
+        <tr><td>窗口</td><td>SDL3 / 软件 BGRA</td></tr>
+      </table>
+    </div>
+    <div class="card">
+      <h3>表单控件</h3>
+      <p><input type="text" value="本地输入框 / 支持 IME"></p>
+      <p><input type="checkbox" checked> 复选框已勾选</p>
+      <p><button class="btn">按钮</button></p>
+      <hr>
+      <p class="muted">控件由引擎内联绘制，无原生窗口句柄。</p>
+    </div>
+    <div class="card">
+      <h3>运行期约束</h3>
+      <p>仅服务 <span class="mono">file:</span> / <span class="mono">data:</span> / <span class="mono">about:</span></p>
+      <p>无地址栏、无标签页、无网络请求</p>
+      <p>GTK-free 外壳；引擎独占一个线程</p>
+      <hr>
+      <p class="muted">页面帧以双缓冲回传主线程，再 blit 到窗口。</p>
+    </div>
+  </div>
+</div>
+
+<div class="foot">
+  本页为自包含静态页面：无 JS、无图片、无外部样式表、无 assets 目录。
+  替换同目录下的 <span class="mono">index.html</span> 即可更换整个界面。
+</div>
+
+</body>
+</html>

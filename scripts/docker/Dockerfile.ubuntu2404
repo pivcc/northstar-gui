@@ -1,0 +1,67 @@
+# Reproducible Ubuntu 24.04 LTS (glibc 2.39) semi-static Linux x64 release builder.
+# Matches overlay/meson.build ns_floors (gio-2.0 >= 2.80, harfbuzz >= 8.3,
+# fontconfig >= 2.15, fribidi >= 1.0.6) so the resulting northstar-gui binary
+# requires <= GLIBC_2.38 instead of Ubuntu 26.04's GLIBC_2.43 (libm float bumps).
+#
+# Usage (from repository root):
+#   docker build -f scripts/docker/Dockerfile.ubuntu2404 -t northstar-gui-builder:24.04 .
+#   docker run --rm -v "$PWD:/src" -w /src northstar-gui-builder:24.04
+
+FROM ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    python3 \
+    meson \
+    ninja-build \
+    cmake \
+    gcc \
+    g++ \
+    pkg-config \
+    binutils \
+    git \
+    libglib2.0-dev \
+    libcairo2-dev \
+    libharfbuzz-dev \
+    libfribidi-dev \
+    libthai-dev \
+    libfontconfig1-dev \
+    libfreetype-dev \
+    libseccomp-dev \
+    libwayland-dev \
+    wayland-protocols \
+    libx11-dev \
+    libxext-dev \
+    libxrandr-dev \
+    libxcursor-dev \
+    libxi-dev \
+    libxfixes-dev \
+    libxss-dev \
+    libxkbcommon-dev \
+    libdbus-1-dev \
+    libibus-1.0-dev \
+    libdecor-0-dev \
+    libcurl4-openssl-dev \
+    libpsl-dev \
+    libsqlite3-dev \
+    libssl-dev \
+    fonts-noto-cjk \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /src
+
+# 1. Materialize upstream subprojects (lexbor/quickjs/wuffs) if missing.
+# 2. Build minimal static SDL3 (WAYLAND/X11 shared, DIALOG/TRAY/OFFSCREEN on).
+# 3. Build & verify semi-static Linux x64 binary + export SDK.
+CMD ["bash", "-lc", "\
+  set -euo pipefail; \
+  python3 scripts/build.py --fetch-subprojects; \
+  python3 scripts/build_sdl3.py --arch=x64 --build-root /tmp/ns-sdl3; \
+  python3 scripts/build.py --target=offline --semi-static --verify --export-sdk --build-root /tmp/ns-build; \
+  echo '=== GLIBC max symbol version ==='; \
+  readelf -V /tmp/ns-build/out/build-offline-linux-semistatic/src/lite/northstar-gui | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -n 5; \
+  mkdir -p dist/linux-x64; \
+  cp /tmp/ns-build/out/build-offline-linux-semistatic/src/lite/northstar-gui dist/linux-x64/northstar-gui \
+"]

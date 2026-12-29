@@ -1,0 +1,41 @@
+--- a/src/libnorthstar.c
++++ b/src/libnorthstar.c
+@@ -47,6 +47,18 @@
+ static int ns_browser_animating(ns_browser *browser);
+ 
+ #define NS_IMAGE_RELAYOUT_BATCH 8
++
++static char *(*g_ns_init_script_cb)(const char *url, void *ud);
++static void *g_ns_init_script_ud;
++
++void ns_browser_set_init_script_cb(char *(*cb)(const char *url, void *ud), void *ud);
++
++void
++ns_browser_set_init_script_cb(char *(*cb)(const char *url, void *ud), void *ud)
++{
++    g_ns_init_script_cb = cb;
++    g_ns_init_script_ud = ud;
++}
+ 
+ struct ns_browser {
+     ns_node        *doc;
+@@ -1699,9 +1711,18 @@
+         ns_js_set_document_sandbox(b->js, doc, csp_header);
+         ns_js_apply_meta_csp(b->js, doc);
+         const ns_config *run_cfg = ns_config_get();
+-        if (!run_cfg || run_cfg->javascript_enabled)
++        if (!run_cfg || run_cfg->javascript_enabled) {
++            if (g_ns_init_script_cb) {
++                char *init_js = g_ns_init_script_cb(base, g_ns_init_script_ud);
++                if (init_js && *init_js) {
++                    char *init_res = ns_js_eval_source(b->js, init_js, "ns-init-script");
++                    g_free(init_res);
++                }
++                g_free(init_js);
++            }
+             ns_js_run_scripts_in_doc(b->js, doc, base, b->doc_charset,
+                                      content_type);
++        }
+         ns_media_scan(b->js, doc, base);
+     }
+     g_free(csp_header);

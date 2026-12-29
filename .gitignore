@@ -1,0 +1,24 @@
+# 本地统一构建与依赖缓存目录（build/stage、build/deps、build/build-*、日志与校验临时文件）
+/build/
+
+# 交付产物与本地测试文件（避免误提交 exe/压缩包/测试配置）
+/dist/
+/examples/*/build/
+
+# 上游第三方 wrap 物化源码目录（由 *.wrap + packagefiles/ 描述，体积 ~81 MB）
+/upstream/subprojects/lexbor/
+/upstream/subprojects/quickjs/
+/upstream/subprojects/quickjs-ng/
+/upstream/subprojects/wuffs-*/
+/upstream/subprojects/wasm-micro-runtime-*/
+/upstream/subprojects/pdfjs-dist-*/
+/upstream/subprojects/packagecache/
+
+# 本地私有目录（存放私有样本页、本机路径配置、内部笔记等，永不入库）
+/private/
+
+# Python / 系统杂项
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

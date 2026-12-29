@@ -1,0 +1,116 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            msystem: UCRT64
+            pkgs: >-
+              mingw-w64-ucrt-x86_64-gcc
+              mingw-w64-ucrt-x86_64-meson
+              mingw-w64-ucrt-x86_64-ninja
+              mingw-w64-ucrt-x86_64-cmake
+              mingw-w64-ucrt-x86_64-pkgconf
+              mingw-w64-ucrt-x86_64-glib2
+              mingw-w64-ucrt-x86_64-pixman
+              mingw-w64-ucrt-x86_64-libpng
+              mingw-w64-ucrt-x86_64-zlib
+              mingw-w64-ucrt-x86_64-libffi
+              mingw-w64-ucrt-x86_64-pcre2
+              mingw-w64-ucrt-x86_64-python
+          - arch: x86
+            msystem: MINGW32
+            pkgs: >-
+              mingw-w64-i686-gcc
+              mingw-w64-i686-meson
+              mingw-w64-i686-ninja
+              mingw-w64-i686-cmake
+              mingw-w64-i686-pkgconf
+              mingw-w64-i686-glib2
+              mingw-w64-i686-zlib
+              mingw-w64-i686-libffi
+              mingw-w64-i686-pcre2
+              mingw-w64-i686-python
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: ${{ matrix.msystem }}
+          install: ${{ matrix.pkgs }}
+      - name: Bootstrap, verify and export SDK (Windows ${{ matrix.arch }})
+        run: python scripts/build.py --bootstrap --target=offline --arch=${{ matrix.arch }} --opt=s --verify --export-sdk --dist build/dist-${{ matrix.arch }}
+      - name: Package Windows ${{ matrix.arch }}
+        shell: pwsh
+        run: |
+          $ver = if ($env:GITHUB_REF_NAME) { $env:GITHUB_REF_NAME } else { "dev" }
+          $out = "release-assets"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          $pkg = "build/pkg-win-${{ matrix.arch }}"
+          New-Item -ItemType Directory -Force $pkg | Out-Null
+          $distDir = "build/dist-${{ matrix.arch }}"
+          $exe = if ("${{ matrix.arch }}" -eq "x64") { "$distDir/northstar-gui.exe" } else { "build/build-offline-x86/src/lite/northstar-gui.exe" }
+          Copy-Item $exe "$pkg/northstar-gui.exe"
+          Copy-Item LICENSE, THIRD-PARTY-LICENSES.md "$pkg/"
+          Copy-Item "$distDir/sdk" "$pkg/sdk" -Recurse
+          Copy-Item "$distDir/sdk-demo" "$pkg/sdk-demo" -Recurse
+          Compress-Archive -Path "$pkg/*" -DestinationPath "$out/northstar-gui-$ver-windows-${{ matrix.arch }}.zip" -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows-${{ matrix.arch }}
+          path: release-assets/*.zip
+
+  linux-x64:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: Build Ubuntu 24.04 semi-static release builder
+        run: docker build -f scripts/docker/Dockerfile.ubuntu2404 -t northstar-gui-builder:24.04 .
+      - name: Build & verify Linux x64 semi-static + export SDK
+        run: docker run --rm -v "$PWD:/src" -w /src northstar-gui-builder:24.04
+      - name: Package Linux x64
+        run: |
+          VER="${GITHUB_REF_NAME:-dev}"
+          mkdir -p release-assets build/pkg-linux-x64
+          cp dist/linux-x64/northstar-gui LICENSE THIRD-PARTY-LICENSES.md build/pkg-linux-x64/
+          cp -r dist/sdk build/pkg-linux-x64/sdk
+          tar -C build/pkg-linux-x64 -czf "release-assets/northstar-gui-${VER}-linux-x64.tar.gz" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-linux-x64
+          path: release-assets/*.tar.gz
+
+  publish:
+    needs: [windows, linux-x64]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Generate SHA256SUMS.txt
+        run: cd release-assets && sha256sum * > SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*
+          generate_release_notes: true
