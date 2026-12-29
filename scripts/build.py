@@ -32,6 +32,10 @@ import zipfile
 import zlib
 from pathlib import Path
 
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, 'reconfigure'):
+        _stream.reconfigure(encoding='utf-8', errors='replace')
+
 # --- portable paths -------------------------------------------------------
 # ROOT is derived from this file's location (…/scripts/build.py -> project root),
 # so the workspace can live on any drive/dir without editing this script.
