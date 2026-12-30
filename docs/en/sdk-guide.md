@@ -1,6 +1,6 @@
 **English** | [简体中文](../zh-CN/SDK%E4%BD%BF%E7%94%A8%E6%8C%87%E5%8D%97.md)
 
-# SDK Guide (v1.3.0)
+# SDK Guide (v1.3.1)
 
 Northstar GUI ships two static libraries with pure C11 ABIs (zero GLib / Cairo / SDL3 header leakage):
 

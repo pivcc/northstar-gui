@@ -1,6 +1,6 @@
 [English](../en/sdk-guide.md) | **简体中文**
 
-# SDK 使用指南（v1.3.0）
+# SDK 使用指南（v1.3.1）
 
 Northstar GUI 提供两套纯 C11 ABI（零 GLib / Cairo / SDL3 头文件泄露）静态库：
 
