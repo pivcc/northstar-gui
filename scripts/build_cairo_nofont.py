@@ -45,6 +45,10 @@ LIBPNG_VERSION = '1.6.44'
 LIBPNG_SHA256 = '0ef5b633d0c65f780c4fced27ff832998e71478c13b45dfb6e94f23a82f64f7c'
 LIBPNG_URL = f'https://github.com/pnggroup/libpng/archive/refs/tags/v{LIBPNG_VERSION}.tar.gz'
 
+GLIB_VERSION = '2.82.5'
+GLIB_SHA256 = '05c2031f9bdf6b5aba7a06ca84f0b4aced28b19bf1b50c6ab25cc675277cbc3f'
+GLIB_URL = f'https://download.gnome.org/sources/glib/2.82/glib-{GLIB_VERSION}.tar.xz'
+
 
 def detect_c_compiler(tc: Path, arch: str) -> Path:
     if arch == 'arm64':
@@ -365,6 +369,37 @@ def build_cairo_x86(version: str, expected_sha256: str, force: bool, keep_build:
     for need in ('libcairo.a', 'libpixman-1.a', 'libpng16.a'):
         if not (staging / 'lib' / need).is_file():
             raise SystemExit(f'x86 prefix staging missing lib/{need}')
+
+    # 4. glib 2.82.5 (static) when MSYS2 MINGW32 does not ship mingw-w64-i686-glib2
+    #    (MSYS2 dropped i686 glib2 in 2026).
+    if not (tc / 'lib' / 'libglib-2.0.a').is_file():
+        glib_src = fetch_and_extract(
+            f'GLib {GLIB_VERSION}', GLIB_URL, f'glib-{GLIB_VERSION}.tar.xz',
+            GLIB_SHA256, f'glib-{GLIB_VERSION}-src', 'meson.build', force, workdir,
+        )
+        glib_bdir = workdir / 'build-glib'
+        print(f'== build static GLib {GLIB_VERSION} (x86) ==')
+        rmtree(glib_bdir)
+        run_cmd([
+            meson, 'setup', str(glib_bdir), str(glib_src),
+            '--prefix', staging.as_posix(), '--libdir', 'lib',
+            '--default-library=static', '--buildtype=minsize',
+            '-Dc_args=-Os -ffunction-sections -fdata-sections -DNDEBUG',
+            '-Dtests=false',
+            '-Dnls=disabled',
+            '-Dlibmount=disabled',
+            '-Dintrospection=disabled',
+            '-Ddocumentation=false',
+            '-Dman-pages=disabled',
+            '-Dglib_debug=disabled',
+            '-Dglib_assert=false',
+            '-Dglib_checks=false',
+            *extra_native,
+        ], env)
+        run_cmd([ninja, '-C', str(glib_bdir), 'install'], env)
+        for need in ('libglib-2.0.a', 'libgobject-2.0.a', 'libgmodule-2.0.a'):
+            if not (staging / 'lib' / need).is_file():
+                raise SystemExit(f'x86 prefix staging missing lib/{need}')
 
     # Rewrite any staged prefix paths inside .pc files to portable ${pcfiledir}/../..
     pc_dir = staging / 'lib' / 'pkgconfig'

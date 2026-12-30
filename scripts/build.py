@@ -1530,12 +1530,15 @@ def export_sdk(build_dir, out_dir, arch='x64', semi_static=False, demo_dir=None)
     if arch == 'x86':
         cairo_a = X86_PREFIX / 'lib/libcairo.a'
         gfx_lib = X86_PREFIX / 'lib'
+        glib_lib = X86_PREFIX / 'lib' if (X86_PREFIX / 'lib/libglib-2.0.a').is_file() else (tc / 'lib')
     elif arch == 'arm64':
         cairo_a = DEPS / 'cairo-1.18.0/build-nofont-arm64/src/libcairo.a'
         gfx_lib = tc / 'lib'
+        glib_lib = tc / 'lib'
     else:
         cairo_a = DEPS / 'cairo-1.18.0/build-nofont/src/libcairo.a'
         gfx_lib = tc / 'lib'
+        glib_lib = tc / 'lib'
 
     if not core_a.is_file():
         raise SystemExit('SDK export missing %s (build --target=offline --arch=%s first)' % (core_a, arch))
@@ -1559,9 +1562,9 @@ def export_sdk(build_dir, out_dir, arch='x64', semi_static=False, demo_dir=None)
         gfx_lib / 'libpixman-1.a',
         gfx_lib / 'libpng16.a',
         tc / 'lib/libz.a',
-        tc / 'lib/libglib-2.0.a',
-        tc / 'lib/libgobject-2.0.a',
-        tc / 'lib/libgmodule-2.0.a',
+        glib_lib / 'libglib-2.0.a',
+        glib_lib / 'libgobject-2.0.a',
+        glib_lib / 'libgmodule-2.0.a',
         tc / 'lib/libpcre2-8.a',
         tc / 'lib/libffi.a',
     ]
@@ -1780,9 +1783,12 @@ def doctor(arch='x64', semi_static=False):
             chk('sdl3 minimal static .a (arm64)',
                 DEPS / 'sdl3-arm64' / 'lib' / 'libSDL3.a')
         if 'x86' in arches:
-            x86_libs = ('libglib-2.0.a', 'libgobject-2.0.a', 'libgmodule-2.0.a',
-                        'libz.a', 'libffi.a', 'libpcre2-8.a', 'libintl.a')
-            for lib in x86_libs:
+            glib_x86_dir = (X86_PREFIX / 'lib'
+                            if (X86_PREFIX / 'lib' / 'libglib-2.0.a').is_file()
+                            else (MINGW32 / 'lib'))
+            for lib in ('libglib-2.0.a', 'libgobject-2.0.a', 'libgmodule-2.0.a'):
+                chk('glib (x86): ' + lib, glib_x86_dir / lib)
+            for lib in ('libz.a', 'libffi.a', 'libpcre2-8.a'):
                 chk('lib (x86): ' + lib, MINGW32 / 'lib' / lib)
             for lib in ('libcairo.a', 'libpixman-1.a', 'libpng16.a'):
                 chk('x86-prefix: ' + lib, X86_PREFIX / 'lib' / lib)
