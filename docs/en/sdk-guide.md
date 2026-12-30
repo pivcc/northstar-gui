@@ -1,13 +1,16 @@
 **English** | [简体中文](../zh-CN/SDK使用指南.md)
 
-# SDK Guide (v1.2.0)
+# SDK Guide (v1.3.0)
 
 Northstar GUI ships two static libraries with pure C11 ABIs (zero GLib / Cairo / SDL3 header leakage):
 
 - **Desktop App SDK**: `northstar_gui_sdk.h` + header-only C++17 RAII wrapper `northstar_gui_sdk.hpp` (link `libnorthstar_gui_sdk.a`)
 - **Zero-SDL3 Headless SDK**: `northstar_gui_headless.h` (link `libnorthstar_gui_headless.a`)
 
-Running `python[3] scripts/build.py --target=offline --export-sdk` exports headers, static libraries, `NorthstarGuiConfig.cmake`, and `pkg-config` `.pc` files into `dist/sdk/` (Windows also exports the sibling `dist/sdk-demo/` starter template and **MSVC / Rust / C# / Go / Python-ready** `northstar_gui_{sdk,headless}.{dll,def,lib}` binaries).
+Running `python[3] scripts/build.py --target=offline --export-sdk` exports headers, static archives, shared libraries (Windows `.dll`/`.def`/`.lib`, Linux `.so`, macOS `.dylib`), `NorthstarGuiConfig.cmake`, and `pkg-config` `.pc` files into `dist/sdk/`.
+
+- On POSIX, `northstar-gui-{sdk,headless}.pc` links the static `.a` explicitly; use `northstar-gui-{sdk,headless}-shared.pc` (includes `-Wl,-rpath`) or CMake's `NorthstarGui::sdk_shared` / `NorthstarGui::headless_shared` for shared linking.
+- On Windows, `--export-sdk` also exports the sibling `dist/sdk-demo/` starter template and **MSVC / Rust / C# / Go / Python-ready** `northstar_gui_{sdk,headless}.{dll,def,lib}` binaries.
 
 ### Using from MSVC (`cl.exe`)
 

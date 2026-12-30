@@ -21,7 +21,7 @@ extern "C" {
 #endif
 
 #define NS_GUI_SDK_VERSION_MAJOR 1
-#define NS_GUI_SDK_VERSION_MINOR 2
+#define NS_GUI_SDK_VERSION_MINOR 3
 #define NS_GUI_SDK_VERSION_PATCH 0
 #define NS_GUI_SDK_VERSION_NUM \
     ((NS_GUI_SDK_VERSION_MAJOR << 16) | \

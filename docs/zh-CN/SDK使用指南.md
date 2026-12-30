@@ -1,13 +1,16 @@
 [English](../en/sdk-guide.md) | **简体中文**
 
-# SDK 使用指南（v1.2.0）
+# SDK 使用指南（v1.3.0）
 
 Northstar GUI 提供两套纯 C11 ABI（零 GLib / Cairo / SDL3 头文件泄露）静态库：
 
 - **桌面应用 SDK**：`northstar_gui_sdk.h` + 仅头文件 C++17 RAII 封装 `northstar_gui_sdk.hpp`（链接 `libnorthstar_gui_sdk.a`）
 - **零 SDL3 无头 SDK**：`northstar_gui_headless.h`（链接 `libnorthstar_gui_headless.a`）
 
-执行 `python[3] scripts/build.py --target=offline --export-sdk` 后，头文件、静态库、`NorthstarGuiConfig.cmake` 与 `pkg-config` `.pc` 文件会输出到 `dist/sdk/`（Windows 下同时导出示例模板到平级的 `dist/sdk-demo/`，以及可直接供 **MSVC / Rust / C# / Go / Python** 调用的 `northstar_gui_{sdk,headless}.{dll,def,lib}`）。
+执行 `python[3] scripts/build.py --target=offline --export-sdk` 后，头文件、静态库、共享库（Windows `.dll`/`.def`/`.lib`，Linux `.so`，macOS `.dylib`）、`NorthstarGuiConfig.cmake` 与 `pkg-config` `.pc` 文件会输出到 `dist/sdk/`。
+
+- POSIX 上默认 `northstar-gui-{sdk,headless}.pc` 显式链接静态 `.a`；需要动态链接时请改用 `northstar-gui-{sdk,headless}-shared.pc`（自带 `-Wl,-rpath`）或 CMake 的 `NorthstarGui::sdk_shared` / `NorthstarGui::headless_shared`。
+- Windows 下同时导出示例模板到平级的 `dist/sdk-demo/`，以及可直接供 **MSVC / Rust / C# / Go / Python** 调用的 `northstar_gui_{sdk,headless}.{dll,def,lib}`。
 
 ### MSVC（Visual Studio `cl.exe`）直接接入示例
 
