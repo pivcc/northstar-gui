@@ -68,12 +68,28 @@ def _detect_ucrt():
 
 
 def _detect_c_compiler(tc, arch='x64'):
-    names = ['gcc.exe', 'i686-w64-mingw32-gcc.exe' if arch == 'x86' else 'x86_64-w64-mingw32-gcc.exe']
+    if arch == 'arm64':
+        names = ['clang.exe', 'aarch64-w64-mingw32-clang.exe', 'gcc.exe']
+    elif arch == 'x86':
+        names = ['gcc.exe', 'i686-w64-mingw32-gcc.exe']
+    else:
+        names = ['gcc.exe', 'x86_64-w64-mingw32-gcc.exe', 'clang.exe']
     for n in names:
         p = tc / 'bin' / n
         if p.is_file():
             return p
-    return tc / 'bin' / 'gcc.exe'
+    return tc / 'bin' / names[0]
+
+
+def _tc_tool(tc, name):
+    """Locate a toolchain binary in tc/bin, falling back to llvm-<name> on CLANGARM64."""
+    p = tc / 'bin' / name
+    if p.is_file():
+        return p
+    lp = tc / 'bin' / ('llvm-' + name)
+    if lp.is_file():
+        return lp
+    return p
 
 
 def _detect_mingw32():
@@ -89,14 +105,32 @@ def _detect_mingw32():
     return Path(r'C:/msys64/mingw32')
 
 
+def _detect_clangarm64():
+    """Locate the MSYS2 CLANGARM64 (Windows ARM64) toolchain root."""
+    cands = []
+    envd = os.environ.get('NS_CLANGARM64')
+    if envd:
+        cands.append(Path(envd))
+    cands += [Path(r'C:/msys64/clangarm64')]
+    for c in cands:
+        if (c / 'bin' / 'clang.exe').is_file():
+            return c
+    return Path(r'C:/msys64/clangarm64')
+
+
 UCRT = _detect_ucrt()
 MINGW32 = _detect_mingw32()
+CLANGARM64 = _detect_clangarm64()
 DEPS = ROOT / 'build' / 'deps'
 X86_PREFIX = DEPS / 'x86-prefix'
 
 
 def toolchain_root(arch='x64'):
-    return MINGW32 if arch == 'x86' else UCRT
+    if arch == 'x86':
+        return MINGW32
+    if arch == 'arm64' and IS_WIN:
+        return CLANGARM64
+    return UCRT
 
 
 def build_dir_for(target, arch='x64', use_lto=False, semi_static=False):
@@ -105,8 +139,8 @@ def build_dir_for(target, arch='x64', use_lto=False, semi_static=False):
         name += '-' + HOST_OS
     if semi_static and not IS_WIN:
         name += '-semistatic'
-    if arch == 'x86':
-        name += '-x86'
+    if arch in ('x86', 'arm64'):
+        name += '-' + arch
     if use_lto:
         name += '-lto'
     return (BUILD_ROOT / 'out' if BUILD_ROOT != ROOT else ART) / name
@@ -119,6 +153,11 @@ FIXTURE_INDEX = ROOT / 'tests' / 'fixtures' / 'index.html'
 DIST = ROOT / 'dist'                    # delivery output (single-exe package)
 EXPECT_MD5 = '97F93B16FC6E2D9FF15CDA033F3B6516'
 EXPECT_MD5_LINUX = '72ABF09FA01D9E04CD5216B5573E1AFC'
+EXPECT_MD5_DARWIN = {
+    'arm64': '9CC0452415D1AF17BFBFD1508EFE3F1A',
+    'x64': '0C57CD40329F78DC3FA8841B9A4D1AA3',
+}
+EXPECT_MD5_OVERRIDE = None
 
 # Core subprojects required for the offline/lite build (pdfjs-dist and wamr are
 # disabled by default in setup_and_build).
@@ -524,6 +563,11 @@ def setup_and_build(target, offline, hooks, opt='s', use_lto=False, arch='x64', 
         if arch == 'x64':
             cairo_x64 = DEPS / 'cairo-1.18.0/build-nofont/src/libcairo.a'
             opts += ['-Dcairo_lib=%s' % cairo_x64.as_posix()]
+        if arch == 'arm64':
+            cairo_arm64 = DEPS / 'cairo-1.18.0/build-nofont-arm64/src/libcairo.a'
+            if not cairo_arm64.is_file():
+                raise SystemExit('missing ARM64 Cairo archive: %s' % cairo_arm64)
+            opts += ['-Dcairo_lib=%s' % cairo_arm64.as_posix()]
         if arch == 'x86':
             cairo_x86 = X86_PREFIX / 'lib/libcairo.a'
             if not cairo_x86.is_file():
@@ -532,7 +576,7 @@ def setup_and_build(target, offline, hooks, opt='s', use_lto=False, arch='x64', 
                 '-Dextra_libdir=%s' % (X86_PREFIX / 'lib').as_posix(),
                 '-Dcairo_lib=%s' % cairo_x86.as_posix(),
             ]
-        native_name = 'native' + ('-x86' if arch == 'x86' else '') + ('-lto' if use_lto else '') + '.ini'
+        native_name = 'native' + ('-' + arch if arch != 'x64' else '') + ('-lto' if use_lto else '') + '.ini'
         native = ART / native_name
         bin_lines = [
             "cmake = '%s'" % (tc / 'bin' / 'cmake.exe').as_posix(),
@@ -553,16 +597,17 @@ def setup_and_build(target, offline, hooks, opt='s', use_lto=False, arch='x64', 
             ]
             c_link_args = ['-Wl,--icf=safe']
         else:
-            gcc_c = _detect_c_compiler(tc, arch)
-            if gcc_c.name != 'gcc.exe':
-                bin_lines.append("c = '%s'" % gcc_c.as_posix())
-                cpp_c = tc / 'bin' / 'g++.exe'
+            cc_c = _detect_c_compiler(tc, arch)
+            if cc_c.name != 'gcc.exe':
+                bin_lines.append("c = '%s'" % cc_c.as_posix())
+                cpp_name = 'clang++.exe' if cc_c.name.startswith('clang') else 'g++.exe'
+                cpp_c = tc / 'bin' / cpp_name
                 if cpp_c.is_file():
                     bin_lines.append("cpp = '%s'" % cpp_c.as_posix())
-                ar_c = tc / 'bin' / 'ar.exe'
+                ar_c = _tc_tool(tc, 'ar.exe')
                 if ar_c.is_file():
                     bin_lines.append("ar = '%s'" % ar_c.as_posix())
-                wr_c = tc / 'bin' / 'windres.exe'
+                wr_c = _tc_tool(tc, 'windres.exe')
                 if wr_c.is_file():
                     bin_lines.append("windres = '%s'" % wr_c.as_posix())
         native.write_text(
@@ -597,7 +642,7 @@ def setup_and_build(target, offline, hooks, opt='s', use_lto=False, arch='x64', 
     else:
         rmtree(build)
         cmd = [meson_exe, 'setup', str(build), str(STAGE)] + opts
-    suffix = ('' if IS_WIN else '-' + HOST_OS) + ('-x86' if arch == 'x86' else '')
+    suffix = ('' if IS_WIN else '-' + HOST_OS) + ('-' + arch if arch != 'x64' else '')
     log = ART / ('setup-%s%s.log' % (target, suffix))
     r = subprocess.run([str(c) for c in cmd], env=env,
                        capture_output=True, text=True,
@@ -645,19 +690,21 @@ def gate_deps(exe, offline, arch='x64', semi_static=False):
         HOST_OS, arch, '/semi-static' if semi_static else ''))
     if IS_WIN:
         tc = toolchain_root(arch)
-        out = run([tc / 'bin/objdump.exe', '-p', exe], env=win_env(arch)).stdout
+        out = run([_tc_tool(tc, 'objdump.exe'), '-p', exe], env=win_env(arch)).stdout
         dlls = [m.group(1).strip() for m in
                 re.finditer(r'DLL Name:\s*(\S+)', out)]
         third = sorted({d for d in dlls if not SYSTEM_DLL.match(d)})
         if offline and third:
             raise SystemExit('THIRD-PARTY DLL IMPORTED: %s' % ', '.join(third))
-        m_sub = re.search(r'Subsystem\s+([0-9a-fA-F]+)', out)
+        m_sub = re.search(r'Subsystem\s*:?\s*(?:0x)?([0-9a-fA-F]+)', out)
         sub = m_sub.group(1) if m_sub else 'unknown'
-        if offline and sub != '00000002':
+        sub_is_gui = sub != 'unknown' and int(sub, 16) == 2
+        if offline and not sub_is_gui:
             raise SystemExit('UNEXPECTED PE SUBSYSTEM: %s (expected 00000002 Windows GUI)' % sub)
-        print('    %s (PE Subsystem: %s Windows GUI)' % (
+        print('    %s (PE Subsystem: %08x Windows GUI)' % (
             '0 third-party DLL: OK' if offline
-            else '(lite target: third-party DLLs expected)', sub))
+            else '(lite target: third-party DLLs expected)',
+            int(sub, 16) if sub != 'unknown' else 0))
     elif HOST_OS == 'darwin':
         otool = shutil.which('otool') or 'otool'
         out = run([otool, '-L', exe]).stdout
@@ -1177,19 +1224,22 @@ def _export_windows_dll(tc, arch, archive_a, header_h, sdk_lib, base_name, sys_l
                         '\n'.join('  ' + s for s in syms) + '\n', encoding='utf-8')
 
     cc = _detect_c_compiler(tc, arch)
+    rt_flags = (['-Wl,-Bstatic', '-lwinpthread', '-lc++', '-Wl,-Bdynamic']
+                if arch == 'arm64'
+                else ['-static-libgcc', '-Wl,-Bstatic', '-lwinpthread', '-lstdc++', '-Wl,-Bdynamic'])
     cmd = [
         cc, '-shared', '-Os', '-o', dll_path,
         def_path, archive_a,
-        '-static-libgcc', '-Wl,-Bstatic', '-lwinpthread', '-lstdc++', '-Wl,-Bdynamic',
+        *rt_flags,
         *sys_libs,
         '-Wl,--gc-sections', '-Wl,-s',
     ]
     run(cmd, env=win_env(arch))
 
-    dlltool = tc / 'bin/dlltool.exe'
+    dlltool = _tc_tool(tc, 'dlltool.exe')
     run([dlltool, '-d', def_path, '-l', lib_path, '-D', dll_name], env=win_env(arch))
     # Verify exported DLL itself has zero third-party / MinGW runtime imports.
-    imp_out = run([tc / 'bin/objdump.exe', '-p', dll_path], env=win_env(arch)).stdout
+    imp_out = run([_tc_tool(tc, 'objdump.exe'), '-p', dll_path], env=win_env(arch)).stdout
     third = sorted({m.group(1).strip() for m in re.finditer(r'DLL Name:\s*(\S+)', imp_out)
                     if not SYSTEM_DLL.match(m.group(1).strip())})
     if third:
@@ -1320,6 +1370,9 @@ def export_sdk(build_dir, out_dir, arch='x64', semi_static=False, demo_dir=None)
     if arch == 'x86':
         cairo_a = X86_PREFIX / 'lib/libcairo.a'
         gfx_lib = X86_PREFIX / 'lib'
+    elif arch == 'arm64':
+        cairo_a = DEPS / 'cairo-1.18.0/build-nofont-arm64/src/libcairo.a'
+        gfx_lib = tc / 'lib'
     else:
         cairo_a = DEPS / 'cairo-1.18.0/build-nofont/src/libcairo.a'
         gfx_lib = tc / 'lib'
@@ -1385,16 +1438,16 @@ def export_sdk(build_dir, out_dir, arch='x64', semi_static=False, demo_dir=None)
     mri_lines += ['SAVE', 'END', '']
     mri_text = '\n'.join(mri_lines)
 
-    ar_exe = tc / 'bin/ar.exe'
+    ar_exe = _tc_tool(tc, 'ar.exe')
     r = subprocess.run([str(ar_exe), '-M'], input=mri_text, env=win_env(arch),
                        capture_output=True, text=True,
                        encoding='utf-8', errors='replace')
     if r.returncode != 0 or not merged_a.is_file():
         raise SystemExit('ar -M FAILED:\n%s\n%s' % (r.stdout, r.stderr))
-    strip_exe = tc / 'bin/strip.exe'
+    strip_exe = _tc_tool(tc, 'strip.exe')
     if strip_exe.is_file():
         run([strip_exe, '--strip-debug', merged_a], env=win_env(arch))
-    run([tc / 'bin/ranlib.exe', merged_a], env=win_env(arch))
+    run([_tc_tool(tc, 'ranlib.exe'), merged_a], env=win_env(arch))
 
     headless_a = build_dir / 'src/lite/libnorthstar-gui-headless.a'
     headless_out = sdk_lib / 'libnorthstar_gui_headless.a'
@@ -1414,7 +1467,7 @@ def export_sdk(build_dir, out_dir, arch='x64', semi_static=False, demo_dir=None)
             raise SystemExit('ar -M (headless) FAILED:\n%s\n%s' % (r2.stdout, r2.stderr))
         if strip_exe.is_file():
             run([strip_exe, '--strip-debug', headless_out], env=win_env(arch))
-        run([tc / 'bin/ranlib.exe', headless_out], env=win_env(arch))
+        run([_tc_tool(tc, 'ranlib.exe'), headless_out], env=win_env(arch))
         print('    headless: %s (%.2f MiB, zero SDL3)' % (
             headless_out, headless_out.stat().st_size / (1024.0 * 1024.0)))
 
@@ -1477,8 +1530,12 @@ def _bootstrap_deps(arches, semi_static=False, include_optional=False, force=Fal
 
         need_cairo = []
         for arch in arches:
-            target_lib = (DEPS / 'x86-prefix' / 'lib' / 'libcairo.a' if arch == 'x86'
-                          else DEPS / 'cairo-1.18.0' / 'build-nofont' / 'src' / 'libcairo.a')
+            if arch == 'x86':
+                target_lib = DEPS / 'x86-prefix' / 'lib' / 'libcairo.a'
+            elif arch == 'arm64':
+                target_lib = DEPS / 'cairo-1.18.0' / 'build-nofont-arm64' / 'src' / 'libcairo.a'
+            else:
+                target_lib = DEPS / 'cairo-1.18.0' / 'build-nofont' / 'src' / 'libcairo.a'
             if force or not target_lib.is_file():
                 need_cairo.append(arch)
         if need_cairo:
@@ -1507,6 +1564,8 @@ def doctor(arch='x64', semi_static=False):
             print('    UCRT  : %s' % UCRT)
         if 'x86' in arches:
             print('    MINGW32: %s' % MINGW32)
+        if 'arm64' in arches:
+            print('    CLANGARM64: %s' % CLANGARM64)
     ok = True
 
     def chk(label, path):
@@ -1520,8 +1579,9 @@ def doctor(arch='x64', semi_static=False):
         for a in arches:
             tc = toolchain_root(a)
             tag = ' (%s)' % a if len(arches) > 1 or a != 'x64' else ''
-            for tool in ('meson.exe', 'ninja.exe', 'objdump.exe', 'cmake.exe'):
+            for tool in ('meson.exe', 'ninja.exe', 'cmake.exe'):
                 chk(tool + tag, tc / 'bin' / tool)
+            chk('objdump.exe' + tag, _tc_tool(tc, 'objdump.exe'))
             cc = _detect_c_compiler(tc, a)
             chk(cc.name + tag, cc)
     else:
@@ -1550,6 +1610,15 @@ def doctor(arch='x64', semi_static=False):
                 DEPS / 'sdl3-x64' / 'include' / 'SDL3' / 'SDL.h')
             chk('sdl3 minimal static .a (x64)',
                 DEPS / 'sdl3-x64' / 'lib' / 'libSDL3.a')
+        if 'arm64' in arches:
+            for lib in REQUIRED_LIBS:
+                chk('lib (arm64): ' + lib, CLANGARM64 / 'lib' / lib)
+            chk('cairo build-nofont .a (arm64)',
+                DEPS / 'cairo-1.18.0' / 'build-nofont-arm64' / 'src' / 'libcairo.a')
+            chk('sdl3 minimal header (arm64)',
+                DEPS / 'sdl3-arm64' / 'include' / 'SDL3' / 'SDL.h')
+            chk('sdl3 minimal static .a (arm64)',
+                DEPS / 'sdl3-arm64' / 'lib' / 'libSDL3.a')
         if 'x86' in arches:
             x86_libs = ('libglib-2.0.a', 'libgobject-2.0.a', 'libgmodule-2.0.a',
                         'libz.a', 'libffi.a', 'libpcre2-8.a', 'libintl.a')
@@ -1626,7 +1695,7 @@ def main():
                          'differently; determinism is still checked)')
     a = ap.parse_args()
 
-    global UPSTREAM, DIST, EXPECT_MD5, BUILD_ROOT, STAGE
+    global UPSTREAM, DIST, EXPECT_MD5_OVERRIDE, BUILD_ROOT, STAGE
     if a.upstream:
         UPSTREAM = Path(a.upstream).resolve()
     if a.dist:
@@ -1635,7 +1704,7 @@ def main():
         BUILD_ROOT = Path(a.build_root).expanduser().resolve()
         STAGE = BUILD_ROOT / 'stage'
     if a.expect_md5:
-        EXPECT_MD5 = a.expect_md5.upper()
+        EXPECT_MD5_OVERRIDE = a.expect_md5.upper()
 
     arches = ['x64', 'x86'] if a.arch == 'all' else [a.arch]
     if a.bootstrap:
@@ -1676,10 +1745,16 @@ def main():
                               http_backend=a.http_backend)
         if a.verify:
             gate_deps(exe, a.target == 'offline', arch=arch, semi_static=use_semi)
-            if a.no_md5_gate or arch != 'x64':
+            if a.no_md5_gate:
                 expect = None
+            elif EXPECT_MD5_OVERRIDE:
+                expect = EXPECT_MD5_OVERRIDE
+            elif IS_WIN:
+                expect = EXPECT_MD5 if arch in ('x64', 'x86') else None
+            elif HOST_OS == 'darwin':
+                expect = EXPECT_MD5_DARWIN.get(arch)
             else:
-                expect = EXPECT_MD5 if IS_WIN else EXPECT_MD5_LINUX
+                expect = EXPECT_MD5_LINUX if arch in ('x64', 'arm64') else None
             got = gate_render(exe, a.target, expect, arch=arch)
             if a.target == 'offline' and IS_WIN and arch == 'x64':
                 deliver(exe, got)

@@ -37,8 +37,12 @@ URL_TEMPLATE = 'https://github.com/libsdl-org/SDL/releases/download/release-{ver
 
 
 def detect_c_compiler(tc: Path, arch: str) -> Path:
-    names = ['gcc.exe']
-    names.append('i686-w64-mingw32-gcc.exe' if arch == 'x86' else 'x86_64-w64-mingw32-gcc.exe')
+    if arch == 'arm64':
+        names = ['clang.exe', 'aarch64-w64-mingw32-clang.exe', 'gcc.exe']
+    elif arch == 'x86':
+        names = ['gcc.exe', 'i686-w64-mingw32-gcc.exe']
+    else:
+        names = ['gcc.exe', 'x86_64-w64-mingw32-gcc.exe', 'clang.exe']
     for n in names:
         p = tc / 'bin' / n
         if p.is_file():
@@ -52,6 +56,10 @@ def detect_toolchain(arch: str) -> Path:
         if os.environ.get('NS_MINGW32'):
             cands.append(Path(os.environ['NS_MINGW32']))
         cands.append(Path(r'C:/msys64/mingw32'))
+    elif arch == 'arm64':
+        if os.environ.get('NS_CLANGARM64'):
+            cands.append(Path(os.environ['NS_CLANGARM64']))
+        cands.append(Path(r'C:/msys64/clangarm64'))
     else:
         if os.environ.get('NS_UCRT'):
             cands.append(Path(os.environ['NS_UCRT']))

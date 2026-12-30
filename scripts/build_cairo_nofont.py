@@ -47,7 +47,12 @@ LIBPNG_URL = f'https://github.com/pnggroup/libpng/archive/refs/tags/v{LIBPNG_VER
 
 
 def detect_c_compiler(tc: Path, arch: str) -> Path:
-    names = ['gcc.exe', 'i686-w64-mingw32-gcc.exe' if arch == 'x86' else 'x86_64-w64-mingw32-gcc.exe']
+    if arch == 'arm64':
+        names = ['clang.exe', 'aarch64-w64-mingw32-clang.exe', 'gcc.exe']
+    elif arch == 'x86':
+        names = ['gcc.exe', 'i686-w64-mingw32-gcc.exe']
+    else:
+        names = ['gcc.exe', 'x86_64-w64-mingw32-gcc.exe', 'clang.exe']
     for n in names:
         p = tc / 'bin' / n
         if p.is_file():
@@ -61,6 +66,10 @@ def detect_toolchain(arch: str) -> Path:
         if os.environ.get('NS_MINGW32'):
             cands.append(Path(os.environ['NS_MINGW32']))
         cands.append(Path(r'C:/msys64/mingw32'))
+    elif arch == 'arm64':
+        if os.environ.get('NS_CLANGARM64'):
+            cands.append(Path(os.environ['NS_CLANGARM64']))
+        cands.append(Path(r'C:/msys64/clangarm64'))
     else:
         if os.environ.get('NS_UCRT'):
             cands.append(Path(os.environ['NS_UCRT']))
@@ -192,15 +201,20 @@ def run_cmd(cmd, env, cwd=None):
 
 
 def write_native_ini(workdir: Path, tc: Path, arch: str):
-    gcc = detect_c_compiler(tc, arch)
-    if gcc.name == 'gcc.exe':
+    cc = detect_c_compiler(tc, arch)
+    if cc.name == 'gcc.exe':
         return []
     workdir.mkdir(parents=True, exist_ok=True)
     ini = workdir / f'native-{arch}.ini'
-    lines = ["[binaries]", f"c = '{gcc.as_posix()}'"]
-    for key, name in [('cpp', 'g++.exe'), ('ar', 'ar.exe'), ('windres', 'windres.exe'),
-                      ('pkg-config', 'pkg-config.exe'), ('cmake', 'cmake.exe')]:
+    lines = ["[binaries]", f"c = '{cc.as_posix()}'"]
+    tools = [('cpp', 'clang++.exe'), ('ar', 'llvm-ar.exe'), ('windres', 'llvm-windres.exe'),
+             ('pkg-config', 'pkg-config.exe'), ('cmake', 'cmake.exe')] if cc.name.startswith('clang') else [
+             ('cpp', 'g++.exe'), ('ar', 'ar.exe'), ('windres', 'windres.exe'),
+             ('pkg-config', 'pkg-config.exe'), ('cmake', 'cmake.exe')]
+    for key, name in tools:
         p = tc / 'bin' / name
+        if not p.is_file() and name.startswith('llvm-'):
+            p = tc / 'bin' / name[5:]
         if p.is_file():
             lines.append(f"{key} = '{p.as_posix()}'")
     ini.write_text('\n'.join(lines) + '\n', encoding='utf-8')
@@ -234,23 +248,24 @@ def _cairo_meson_args(meson, bdir, src_dir, extra_native, prefix=None):
     return args
 
 
-def build_cairo_x64(version: str, expected_sha256: str, force: bool, keep_build: bool):
-    tc = detect_toolchain('x64')
+def build_cairo_x64(version: str, expected_sha256: str, force: bool, keep_build: bool, arch: str = 'x64'):
+    tc = detect_toolchain(arch)
     env = win_env(tc)
     meson = str(tc / 'bin' / 'meson.exe')
     ninja = str(tc / 'bin' / 'ninja.exe')
 
-    workdir = DEPS_SRC / 'cairo-build-x64'
+    workdir = DEPS_SRC / f'cairo-build-{arch}'
     src_dir = fetch_and_extract(
         f'Cairo {version}', CAIRO_URL_TEMPLATE.format(ver=version),
         f'cairo-{version}.tar.xz', expected_sha256,
         f'cairo-{version}-src', 'meson.build', force, workdir,
     )
     bdir = workdir / 'build'
-    out_lib = DEPS_SRC / f'cairo-{version}' / 'build-nofont' / 'src' / 'libcairo.a'
-    extra_native = write_native_ini(workdir, tc, 'x64')
+    out_name = 'build-nofont' if arch == 'x64' else f'build-nofont-{arch}'
+    out_lib = DEPS_SRC / f'cairo-{version}' / out_name / 'src' / 'libcairo.a'
+    extra_native = write_native_ini(workdir, tc, arch)
 
-    print(f'== build minimal nofont static Cairo {version} (x64) ==')
+    print(f'== build minimal nofont static Cairo {version} ({arch}) ==')
     rmtree(bdir)
     run_cmd(_cairo_meson_args(meson, bdir, src_dir, extra_native), env)
     run_cmd([ninja, '-C', str(bdir), 'src/libcairo.a'], env)
@@ -367,7 +382,7 @@ def build_cairo_x86(version: str, expected_sha256: str, force: bool, keep_build:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--arch', choices=['x64', 'x86', 'all'], default='x64')
+    ap.add_argument('--arch', choices=['x64', 'x86', 'arm64', 'all'], default='x64')
     ap.add_argument('--version', default=DEFAULT_VERSION)
     ap.add_argument('--sha256', default=DEFAULT_SHA256)
     ap.add_argument('--force', action='store_true')
@@ -378,8 +393,8 @@ def main():
         return
     arches = ['x64', 'x86'] if args.arch == 'all' else [args.arch]
     for arch in arches:
-        if arch == 'x64':
-            build_cairo_x64(args.version, args.sha256, args.force, args.keep_build)
+        if arch in ('x64', 'arm64'):
+            build_cairo_x64(args.version, args.sha256, args.force, args.keep_build, arch=arch)
         else:
             build_cairo_x86(args.version, args.sha256, args.force, args.keep_build)
 

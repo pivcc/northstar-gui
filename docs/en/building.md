@@ -110,10 +110,11 @@ export PKG_CONFIG_PATH="$(brew --prefix openssl@3)/lib/pkgconfig:$(brew --prefix
 git clone --recurse-submodules https://github.com/pivcc/northstar-gui.git
 python3 scripts/build.py --fetch-subprojects
 python3 scripts/build.py --doctor --arch=arm64   # use --arch=x64 on Intel Macs
-python3 scripts/build.py --target=offline --arch=arm64 --no-md5-gate --verify --export-sdk --build-root /tmp/ns-build
+python3 scripts/build.py --target=offline --arch=arm64 --verify --export-sdk --build-root /tmp/ns-build
+python3 scripts/bundle_macos.py --exe /tmp/ns-build/out/build-offline-darwin-arm64/src/lite/northstar-gui --out /tmp/ns-bundle
 ```
 
-> Note: offline builds pull headers only via `partial_dependency(compile_args: true, includes: true)` from `curl` / `openssl@3` / `libpsl` / `sqlite` without linking those dylibs. Headless CI verification defaults to `SDL_VIDEODRIVER=dummy` on macOS (Homebrew SDL3's `offscreen` driver tries to load EGL/GLES).
+> Note: offline builds pull headers only via `partial_dependency(compile_args: true, includes: true)` from `curl` / `openssl@3` / `libpsl` / `sqlite` without linking those dylibs. Headless CI verification defaults to `SDL_VIDEODRIVER=dummy` on macOS (Homebrew SDL3's `offscreen` driver tries to load EGL/GLES). `bundle_macos.py` recursively copies non-system dylibs, rewrites `@loader_path` install names, and ad-hoc signs the `.app` bundle (Apple notarization not included).
 
 ## 4. GitHub Actions Verified Matrix
 

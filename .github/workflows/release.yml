@@ -13,8 +13,51 @@ jobs:
   # Note: Windows x86 (MINGW32) is intentionally omitted from rolling GitHub
   # Actions builds because MSYS2 removed `mingw-w64-i686-glib2` in 2026. Local
   # builds using an archived MSYS2 MINGW32 environment remain supported.
-  windows-x64:
-    runs-on: windows-latest
+  windows:
+    name: windows-${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-latest
+            msystem: UCRT64
+            pkgs: >-
+              mingw-w64-ucrt-x86_64-gcc
+              mingw-w64-ucrt-x86_64-meson
+              mingw-w64-ucrt-x86_64-ninja
+              mingw-w64-ucrt-x86_64-cmake
+              mingw-w64-ucrt-x86_64-pkgconf
+              mingw-w64-ucrt-x86_64-glib2
+              mingw-w64-ucrt-x86_64-cairo
+              mingw-w64-ucrt-x86_64-pixman
+              mingw-w64-ucrt-x86_64-libpng
+              mingw-w64-ucrt-x86_64-zlib
+              mingw-w64-ucrt-x86_64-libffi
+              mingw-w64-ucrt-x86_64-pcre2
+              mingw-w64-ucrt-x86_64-python
+              git
+          - arch: arm64
+            runner: windows-11-arm
+            msystem: CLANGARM64
+            pkgs: >-
+              mingw-w64-clang-aarch64-clang
+              mingw-w64-clang-aarch64-lld
+              mingw-w64-clang-aarch64-llvm-tools
+              mingw-w64-clang-aarch64-meson
+              mingw-w64-clang-aarch64-ninja
+              mingw-w64-clang-aarch64-cmake
+              mingw-w64-clang-aarch64-pkgconf
+              mingw-w64-clang-aarch64-glib2
+              mingw-w64-clang-aarch64-cairo
+              mingw-w64-clang-aarch64-pixman
+              mingw-w64-clang-aarch64-libpng
+              mingw-w64-clang-aarch64-zlib
+              mingw-w64-clang-aarch64-libffi
+              mingw-w64-clang-aarch64-pcre2
+              mingw-w64-clang-aarch64-python
+              git
+    runs-on: ${{ matrix.runner }}
     defaults:
       run:
         shell: msys2 {0}
@@ -24,40 +67,31 @@ jobs:
           submodules: true
       - uses: msys2/setup-msys2@v2
         with:
-          msystem: UCRT64
-          install: >-
-            mingw-w64-ucrt-x86_64-gcc
-            mingw-w64-ucrt-x86_64-meson
-            mingw-w64-ucrt-x86_64-ninja
-            mingw-w64-ucrt-x86_64-cmake
-            mingw-w64-ucrt-x86_64-pkgconf
-            mingw-w64-ucrt-x86_64-glib2
-            mingw-w64-ucrt-x86_64-cairo
-            mingw-w64-ucrt-x86_64-pixman
-            mingw-w64-ucrt-x86_64-libpng
-            mingw-w64-ucrt-x86_64-zlib
-            mingw-w64-ucrt-x86_64-libffi
-            mingw-w64-ucrt-x86_64-pcre2
-            mingw-w64-ucrt-x86_64-python
-            git
-      - name: Bootstrap, verify and export SDK (Windows x64)
-        run: python scripts/build.py --bootstrap --target=offline --arch=x64 --opt=s --verify --export-sdk --dist build/dist-x64
-      - name: Package Windows x64
+          msystem: ${{ matrix.msystem }}
+          install: ${{ matrix.pkgs }}
+      - name: Bootstrap, verify and export SDK (Windows ${{ matrix.arch }})
+        run: |
+          MD5_ARG=""
+          if [ "${{ matrix.arch }}" = "arm64" ]; then MD5_ARG="--no-md5-gate"; fi
+          python scripts/build.py --bootstrap --target=offline --arch=${{ matrix.arch }} --opt=s $MD5_ARG --verify --export-sdk --dist build/dist-${{ matrix.arch }}
+      - name: Package Windows ${{ matrix.arch }}
         shell: pwsh
         run: |
           $ver = if ($env:GITHUB_REF_NAME) { $env:GITHUB_REF_NAME } else { "dev" }
           $out = "release-assets"
           New-Item -ItemType Directory -Force $out | Out-Null
-          $pkg = "build/pkg-win-x64"
+          $pkg = "build/pkg-win-${{ matrix.arch }}"
           New-Item -ItemType Directory -Force $pkg | Out-Null
-          Copy-Item "build/dist-x64/northstar-gui.exe" "$pkg/northstar-gui.exe"
+          $distDir = "build/dist-${{ matrix.arch }}"
+          $exe = if ("${{ matrix.arch }}" -eq "x64") { "$distDir/northstar-gui.exe" } else { "build/build-offline-${{ matrix.arch }}/src/lite/northstar-gui.exe" }
+          Copy-Item $exe "$pkg/northstar-gui.exe"
           Copy-Item LICENSE, THIRD-PARTY-LICENSES.md "$pkg/"
-          Copy-Item "build/dist-x64/sdk" "$pkg/sdk" -Recurse
-          Copy-Item "build/dist-x64/sdk-demo" "$pkg/sdk-demo" -Recurse
-          Compress-Archive -Path "$pkg/*" -DestinationPath "$out/northstar-gui-$ver-windows-x64.zip" -Force
+          Copy-Item "$distDir/sdk" "$pkg/sdk" -Recurse
+          Copy-Item "$distDir/sdk-demo" "$pkg/sdk-demo" -Recurse
+          Compress-Archive -Path "$pkg/*" -DestinationPath "$out/northstar-gui-$ver-windows-${{ matrix.arch }}.zip" -Force
       - uses: actions/upload-artifact@v4
         with:
-          name: release-windows-x64
+          name: release-windows-${{ matrix.arch }}
           path: release-assets/*.zip
 
   linux:
@@ -94,7 +128,7 @@ jobs:
 
   macos:
     name: macos-${{ matrix.arch }}
-    timeout-minutes: 20
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -156,17 +190,20 @@ jobs:
               brew install "${missing[@]}"
             fi
           fi
-      - name: Fetch subprojects, verify and export SDK (macOS ${{ matrix.arch }})
+      - name: Fetch subprojects, verify, export SDK and bundle .app (macOS ${{ matrix.arch }})
         run: |
           export PKG_CONFIG_PATH="$(brew --prefix openssl@3)/lib/pkgconfig:$(brew --prefix curl)/lib/pkgconfig:$(brew --prefix sqlite)/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
           python3 scripts/build.py --fetch-subprojects
-          python3 scripts/build.py --target=offline --arch=${{ matrix.arch }} --no-md5-gate --verify --export-sdk --build-root /tmp/ns-build
+          python3 scripts/build.py --target=offline --arch=${{ matrix.arch }} --verify --export-sdk --build-root /tmp/ns-build
+          EXE="/tmp/ns-build/out/build-offline-darwin-${{ matrix.arch }}/src/lite/northstar-gui"
+          if [ "${{ matrix.arch }}" = "x64" ]; then EXE="/tmp/ns-build/out/build-offline-darwin/src/lite/northstar-gui"; fi
+          python3 scripts/bundle_macos.py --exe "$EXE" --out "build/pkg-macos-${{ matrix.arch }}" --version "${GITHUB_REF_NAME:-1.2.0}"
       - name: Package macOS ${{ matrix.arch }}
         run: |
           VER="${GITHUB_REF_NAME:-dev}"
           ARCH="${{ matrix.arch }}"
           mkdir -p release-assets "build/pkg-macos-${ARCH}"
-          cp /tmp/ns-build/out/build-offline-darwin/src/lite/northstar-gui LICENSE THIRD-PARTY-LICENSES.md "build/pkg-macos-${ARCH}/"
+          cp LICENSE THIRD-PARTY-LICENSES.md "build/pkg-macos-${ARCH}/"
           cp -r dist/sdk "build/pkg-macos-${ARCH}/sdk"
           tar -C "build/pkg-macos-${ARCH}" -czf "release-assets/northstar-gui-${VER}-macos-${ARCH}.tar.gz" .
       - uses: actions/upload-artifact@v4
@@ -175,7 +212,7 @@ jobs:
           path: release-assets/*.tar.gz
 
   publish:
-    needs: [windows-x64, linux, macos]
+    needs: [windows, linux, macos]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:

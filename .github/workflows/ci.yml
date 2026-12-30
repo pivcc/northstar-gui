@@ -27,25 +27,32 @@ jobs:
         run: docker build -f scripts/docker/Dockerfile.ubuntu2404 -t northstar-gui-builder:24.04 .
       - name: Build, verify and export SDK (Linux ${{ matrix.arch }} semi-static)
         run: docker run --rm -v "$PWD:/src" -w /src northstar-gui-builder:24.04
-      - name: Run SDK, headless tests and --http-backend=none (Linux ${{ matrix.arch }})
+      - name: Run SDK, headless, link and --http-backend=none tests (Linux ${{ matrix.arch }})
         run: |
           docker run --rm -e ARCH="${{ matrix.arch }}" -v "$PWD:/src" -w /src northstar-gui-builder:24.04 bash -lc '
             set -euo pipefail
             python3 scripts/build.py --doctor --arch="$ARCH" --semi-static
-            PKG_CONFIG_PATH="$PWD/dist/sdk/lib/linux-${ARCH}/pkgconfig" \
+            PC_DIR="$PWD/dist/sdk/lib/linux-${ARCH}/pkgconfig"
+            PKG_CONFIG_PATH="$PC_DIR" \
               gcc -Os -Wall -Wextra tests/test_headless_multi.c \
-              $(PKG_CONFIG_PATH="$PWD/dist/sdk/lib/linux-${ARCH}/pkgconfig" pkg-config --cflags --libs northstar-gui-headless) \
+              $(PKG_CONFIG_PATH="$PC_DIR" pkg-config --cflags --libs northstar-gui-headless) \
               -o /tmp/test_headless_multi && /tmp/test_headless_multi
+            # Real end-to-end link + offscreen snapshot test for windowed SDK (C11 & C++17)
+            g++ -std=c++17 -Os -Wall -Wextra examples/sdk-demo/src/main.cpp \
+              $(PKG_CONFIG_PATH="$PC_DIR" pkg-config --cflags --libs northstar-gui-sdk) \
+              -o /tmp/sdk_demo_cpp
+            gcc -std=c11 -Os -Wall -Wextra examples/sdk-demo/src/main_c_minimal.c \
+              $(PKG_CONFIG_PATH="$PC_DIR" pkg-config --cflags --libs northstar-gui-sdk) \
+              -o /tmp/sdk_demo_c
+            SDL_VIDEODRIVER=offscreen /tmp/sdk_demo_cpp --shot=/tmp/sdk_demo_cpp.png --shot-ms=500
+            SDL_VIDEODRIVER=offscreen /tmp/sdk_demo_c --shot=/tmp/sdk_demo_c.png --shot-ms=500
+            test -s /tmp/sdk_demo_cpp.png && test -s /tmp/sdk_demo_c.png
             echo "void lite_view_eval(void *v,const char *j){(void)v;(void)j;} int lite_view_generation(void *v){(void)v;return 0;} const char *lite_view_url(void *v){(void)v;return \"http://localhost/\";}" > /tmp/view_stubs.c
             CFLAGS="$(pkg-config --cflags glib-2.0)"
             LIBS="$(pkg-config --libs glib-2.0)"
-            MD5_ARG=
-            if [ "$ARCH" != x64 ]; then MD5_ARG=--no-md5-gate; fi
-            python3 scripts/build.py --target=offline --arch="$ARCH" --semi-static --http-backend=none --verify $MD5_ARG --dist /tmp/ns-dist-none --build-root /tmp/ns-build
+            python3 scripts/build.py --target=offline --arch="$ARCH" --semi-static --http-backend=none --verify --dist /tmp/ns-dist-none --build-root /tmp/ns-build
             gcc -Os -Wall -Wextra -I overlay/src/lite -I dist/sdk/include -I /tmp/ns-build/stage/src -I /tmp/ns-build/stage/src/lite -DCURL_STATICLIB $CFLAGS tests/test_sdk_units.c /tmp/view_stubs.c overlay/src/lite/lite_host.c overlay/src/lite/platform/platform_posix.c overlay/src/offline_net_shim.c -ldl -lm -lpthread $LIBS -o /tmp/test_units_sys && /tmp/test_units_sys
             gcc -Os -Wall -Wextra -DNS_GUI_HTTP_BACKEND_NONE=1 -I overlay/src/lite -I dist/sdk/include -I /tmp/ns-build/stage/src -I /tmp/ns-build/stage/src/lite -DCURL_STATICLIB $CFLAGS tests/test_sdk_units.c /tmp/view_stubs.c overlay/src/lite/lite_host.c overlay/src/lite/platform/platform_posix.c overlay/src/offline_net_shim.c -ldl -lm -lpthread $LIBS -o /tmp/test_units_none && /tmp/test_units_none
-            g++ -std=c++17 -fsyntax-only -Wall -Wextra -I dist/sdk/include examples/sdk-demo/src/main.cpp
-            gcc -std=c11 -fsyntax-only -Wall -Wextra -I dist/sdk/include examples/sdk-demo/src/main_c_minimal.c
           '
 
   windows-x64:
@@ -102,9 +109,49 @@ jobs:
           build\msvc_hs_c.exe build\msvc_c.png || exit /b 1
           build\msvc_hs_cpp.exe build\msvc_cpp.png || exit /b 1
 
+  windows-arm64:
+    runs-on: windows-11-arm
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: CLANGARM64
+          install: >-
+            mingw-w64-clang-aarch64-clang
+            mingw-w64-clang-aarch64-lld
+            mingw-w64-clang-aarch64-llvm-tools
+            mingw-w64-clang-aarch64-meson
+            mingw-w64-clang-aarch64-ninja
+            mingw-w64-clang-aarch64-cmake
+            mingw-w64-clang-aarch64-pkgconf
+            mingw-w64-clang-aarch64-glib2
+            mingw-w64-clang-aarch64-cairo
+            mingw-w64-clang-aarch64-pixman
+            mingw-w64-clang-aarch64-libpng
+            mingw-w64-clang-aarch64-zlib
+            mingw-w64-clang-aarch64-libffi
+            mingw-w64-clang-aarch64-pcre2
+            mingw-w64-clang-aarch64-python
+            git
+      - name: Bootstrap, verify and export SDK (Windows arm64)
+        run: python scripts/build.py --bootstrap --target=offline --arch=arm64 --no-md5-gate --verify --export-sdk
+      - name: Run SDK unit tests (Windows arm64)
+        run: |
+          set -euo pipefail
+          echo 'void lite_view_eval(void *v,const char *j){(void)v;(void)j;} int lite_view_generation(void *v){(void)v;return 0;} const char *lite_view_url(void *v){(void)v;return "http://localhost/";}' > /tmp/view_stubs.c
+          CFLAGS="$(pkg-config --cflags glib-2.0)"
+          LIBS="$(pkg-config --libs glib-2.0)"
+          clang -Os -Wall -Wextra -I overlay/src/lite -I dist/sdk/include -I build/stage/src -I build/stage/src/lite -DCURL_STATICLIB $CFLAGS tests/test_sdk_units.c /tmp/view_stubs.c overlay/src/lite/lite_host.c overlay/src/lite/platform/platform_win32.c overlay/src/offline_net_shim.c -lws2_32 -liphlpapi -lole32 -luuid -lshlwapi -lwinmm -lshell32 -o /tmp/test_units_sys.exe $LIBS && /tmp/test_units_sys.exe
+          clang -Os -Wall -Wextra -DNS_GUI_HTTP_BACKEND_NONE=1 -I overlay/src/lite -I dist/sdk/include -I build/stage/src -I build/stage/src/lite -DCURL_STATICLIB $CFLAGS tests/test_sdk_units.c /tmp/view_stubs.c overlay/src/lite/lite_host.c overlay/src/lite/platform/platform_win32.c overlay/src/offline_net_shim.c -lws2_32 -liphlpapi -lole32 -luuid -lshlwapi -lwinmm -lshell32 -o /tmp/test_units_none.exe $LIBS && /tmp/test_units_none.exe
+
   macos:
     name: macos-${{ matrix.arch }}
-    timeout-minutes: 20
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -125,9 +172,6 @@ jobs:
           HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: "1"
         run: |
           set -euo pipefail
-          # Install meson via pip in a small venv: on macOS Intel runners,
-          # `brew install meson` triggers source rebuilds of openssl@4/readline/
-          # sqlite/xz/cmake (no Intel bottles) and blows past the job timeout.
           if ! command -v meson >/dev/null 2>&1; then
             python3 -m venv /tmp/ns-tools
             /tmp/ns-tools/bin/pip install --quiet --disable-pip-version-check meson
@@ -135,9 +179,6 @@ jobs:
             export PATH="/tmp/ns-tools/bin:$PATH"
           fi
           if [ "${{ matrix.arch }}" = "x64" ]; then
-            # On macos-15-intel, `brew install fribidi sdl3` upgrades
-            # libunistring/pkgconf/cmake from source (~20 min). Build just
-            # fribidi + SDL3 directly into /usr/local using preinstalled tools.
             mkdir -p /tmp/ns-mac-deps && cd /tmp/ns-mac-deps
             if ! pkg-config --exists fribidi; then
               curl -fsSL -o fribidi.tar.xz https://github.com/fribidi/fribidi/releases/download/v1.0.18/fribidi-1.0.18.tar.xz
@@ -180,14 +221,26 @@ jobs:
           export PKG_CONFIG_PATH="$(brew --prefix openssl@3)/lib/pkgconfig:$(brew --prefix curl)/lib/pkgconfig:$(brew --prefix sqlite)/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
           python3 scripts/build.py --fetch-subprojects
           python3 scripts/build.py --doctor --arch=${{ matrix.arch }}
-      - name: Build, verify and export SDK (macOS ${{ matrix.arch }})
+      - name: Build, verify, export SDK and bundle .app (macOS ${{ matrix.arch }})
         run: |
           export PKG_CONFIG_PATH="$(brew --prefix openssl@3)/lib/pkgconfig:$(brew --prefix curl)/lib/pkgconfig:$(brew --prefix sqlite)/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
-          python3 scripts/build.py --target=offline --arch=${{ matrix.arch }} --no-md5-gate --verify --export-sdk --build-root /tmp/ns-build
-      - name: Run SDK & headless tests (macOS ${{ matrix.arch }})
+          python3 scripts/build.py --target=offline --arch=${{ matrix.arch }} --verify --export-sdk --build-root /tmp/ns-build
+          EXE="/tmp/ns-build/out/build-offline-darwin-${{ matrix.arch }}/src/lite/northstar-gui"
+          if [ "${{ matrix.arch }}" = "x64" ]; then EXE="/tmp/ns-build/out/build-offline-darwin/src/lite/northstar-gui"; fi
+          python3 scripts/bundle_macos.py --exe "$EXE" --out /tmp/ns-bundle
+      - name: Run SDK, headless, link and --http-backend=none tests (macOS ${{ matrix.arch }})
         run: |
-          export PKG_CONFIG_PATH="$PWD/dist/sdk/lib/darwin-${{ matrix.arch }}/pkgconfig:$(brew --prefix openssl@3)/lib/pkgconfig:$(brew --prefix curl)/lib/pkgconfig:$(brew --prefix sqlite)/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+          set -euo pipefail
+          PC_DIR="$PWD/dist/sdk/lib/darwin-${{ matrix.arch }}/pkgconfig"
+          export PKG_CONFIG_PATH="$PC_DIR:$(brew --prefix openssl@3)/lib/pkgconfig:$(brew --prefix curl)/lib/pkgconfig:$(brew --prefix sqlite)/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
           clang -Os -Wall -Wextra tests/test_headless_multi.c $(pkg-config --cflags --libs northstar-gui-headless) -o /tmp/test_headless_multi
           /tmp/test_headless_multi
+          clang++ -std=c++17 -Os -Wall -Wextra examples/sdk-demo/src/main.cpp $(pkg-config --cflags --libs northstar-gui-sdk) -o /tmp/sdk_demo_cpp
+          clang -std=c11 -Os -Wall -Wextra examples/sdk-demo/src/main_c_minimal.c $(pkg-config --cflags --libs northstar-gui-sdk) -o /tmp/sdk_demo_c
+          SDL_VIDEODRIVER=dummy /tmp/sdk_demo_cpp --shot=/tmp/sdk_demo_cpp.png --shot-ms=500
+          SDL_VIDEODRIVER=dummy /tmp/sdk_demo_c --shot=/tmp/sdk_demo_c.png --shot-ms=500
+          test -s /tmp/sdk_demo_cpp.png && test -s /tmp/sdk_demo_c.png
+          python3 scripts/build.py --target=offline --arch=${{ matrix.arch }} --http-backend=none --verify --dist /tmp/ns-dist-none --build-root /tmp/ns-build
           echo 'void lite_view_eval(void *v,const char *j){(void)v;(void)j;} int lite_view_generation(void *v){(void)v;return 0;} const char *lite_view_url(void *v){(void)v;return "http://localhost/";}' > /tmp/view_stubs.c
           clang -Os -Wall -Wextra -I overlay/src/lite -I dist/sdk/include -I /tmp/ns-build/stage/src -I /tmp/ns-build/stage/src/lite -DCURL_STATICLIB $(pkg-config --cflags glib-2.0 libcurl libcrypto libpsl sqlite3) tests/test_sdk_units.c /tmp/view_stubs.c overlay/src/lite/lite_host.c overlay/src/lite/platform/platform_posix.c overlay/src/offline_net_shim.c -lpthread -lm $(pkg-config --libs glib-2.0) -o /tmp/test_units_sys && /tmp/test_units_sys
+          clang -Os -Wall -Wextra -DNS_GUI_HTTP_BACKEND_NONE=1 -I overlay/src/lite -I dist/sdk/include -I /tmp/ns-build/stage/src -I /tmp/ns-build/stage/src/lite -DCURL_STATICLIB $(pkg-config --cflags glib-2.0 libcurl libcrypto libpsl sqlite3) tests/test_sdk_units.c /tmp/view_stubs.c overlay/src/lite/lite_host.c overlay/src/lite/platform/platform_posix.c overlay/src/offline_net_shim.c -lpthread -lm $(pkg-config --libs glib-2.0) -o /tmp/test_units_none && /tmp/test_units_none

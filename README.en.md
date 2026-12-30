@@ -6,7 +6,7 @@ A lightweight, cross-platform HTML/CSS/JS desktop GUI shell and C/C++17 SDK buil
 
 ## Highlights
 
-- **Tiny single binary, zero runtime dependency**: Windows x64 `11.45 MiB` (x86 `11.57 MiB`) with **0 third-party DLLs**; Linux x64 semi-static `8.88 MiB` (11 system libs only). No WebView2 or Chromium runtime required.
+- **Tiny binaries, minimal runtime deps**: Windows x64 `11.46 MiB` (x86 `11.57 MiB`) with **0 third-party DLLs**; Linux x64 `8.65 MiB` / arm64 `9.03 MiB` semi-static (11 system `DT_NEEDED`, `GLIBC <= 2.38`); macOS arm64 `7.05 MiB` / x64 `7.14 MiB` (relocatable `.app` via `scripts/bundle_macos.py`). No WebView2 or Chromium runtime required.
 - **In-process controllable engine**: raw BGRA framebuffer, cross-frame merged dirty rects, focusless input injection, deterministic PNG snapshots, and in-process caret/scroll probes.
 - **Zero-SDL3 headless SDK**: standalone `libnorthstar_gui_headless.a` / `.dll` for embedding into game engines, compositors, or CI screenshot services.
 - **Multi-toolchain SDK**: pure C11 ABI + header-only C++17 RAII wrapper with CMake / `pkg-config`, plus **Windows MSVC / FFI-ready DLL + `.lib`** (verified with `cl.exe` x64 & x86).

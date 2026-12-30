@@ -46,9 +46,15 @@ if host_machine.system() == 'windows'
   northstar_gui_link_args += [
     ns_sdl3_a,
     '-lgdi32', '-lwinmm', '-lshell32', '-lole32', '-loleaut32', '-limm32', '-lversion', '-lsetupapi',
-    '-static-libgcc',
-    '-Wl,-Bstatic', '-lwinpthread', '-lstdc++', '-Wl,-Bdynamic',
   ]
+  if host_machine.cpu_family() == 'aarch64'
+    northstar_gui_link_args += ['-Wl,-Bstatic', '-lwinpthread', '-lc++', '-Wl,-Bdynamic']
+  else
+    northstar_gui_link_args += [
+      '-static-libgcc',
+      '-Wl,-Bstatic', '-lwinpthread', '-lstdc++', '-Wl,-Bdynamic',
+    ]
+  endif
 else
   if ns_sdl3_lib_opt != ''
     if ns_sdl3_inc_opt != ''
