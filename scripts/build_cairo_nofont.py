@@ -49,6 +49,16 @@ GLIB_VERSION = '2.82.5'
 GLIB_SHA256 = '05c2031f9bdf6b5aba7a06ca84f0b4aced28b19bf1b50c6ab25cc675277cbc3f'
 GLIB_URL = f'https://download.gnome.org/sources/glib/2.82/glib-{GLIB_VERSION}.tar.xz'
 
+# Header-only deps for offline builds (offline_net_shim.c stubs all symbols;
+# MSYS2 dropped mingw-w64-i686-{libpsl,curl} in late 2026).
+LIBPSL_VERSION = '0.21.5'
+LIBPSL_SHA256 = '1dcc9ceae8b128f3c0b3f654decd0e1e891afc6ff81098f227ef260449dae208'
+LIBPSL_URL = f'https://github.com/rockdaboot/libpsl/releases/download/{LIBPSL_VERSION}/libpsl-{LIBPSL_VERSION}.tar.gz'
+
+CURL_VERSION = '8.12.1'
+CURL_SHA256 = '0341f1ed97a26c811abaebd37d62b833956792b7607ea3f15d001613c76de202'
+CURL_URL = f'https://github.com/curl/curl/releases/download/curl-{CURL_VERSION.replace(".", "_")}/curl-{CURL_VERSION}.tar.xz'
+
 
 def detect_c_compiler(tc: Path, arch: str) -> Path:
     if arch == 'arm64':
@@ -408,8 +418,52 @@ def build_cairo_x86(version: str, expected_sha256: str, force: bool, keep_build:
             if not (staging / 'lib' / need).is_file():
                 raise SystemExit(f'x86 prefix staging missing lib/{need}')
 
-    # Rewrite any staged prefix paths inside .pc files to portable ${pcfiledir}/../..
+    # 5. Header-only libpsl & curl for offline stubs when MSYS2 MINGW32 omits them
     pc_dir = staging / 'lib' / 'pkgconfig'
+    inc_dir = staging / 'include'
+    pc_dir.mkdir(parents=True, exist_ok=True)
+    inc_dir.mkdir(parents=True, exist_ok=True)
+
+    if not (tc / 'include' / 'libpsl.h').is_file():
+        psl_src = fetch_and_extract(
+            f'libpsl {LIBPSL_VERSION} (headers)', LIBPSL_URL,
+            f'libpsl-{LIBPSL_VERSION}.tar.gz', LIBPSL_SHA256,
+            f'libpsl-{LIBPSL_VERSION}-src', 'include/libpsl.h', force, workdir,
+        )
+        shutil.copy2(psl_src / 'include' / 'libpsl.h', inc_dir / 'libpsl.h')
+        (pc_dir / 'libpsl.pc').write_text(
+            'prefix=${pcfiledir}/../..\n'
+            'includedir=${prefix}/include\n\n'
+            'Name: libpsl\n'
+            'Description: Public Suffix List headers (offline stub)\n'
+            f'Version: {LIBPSL_VERSION}\n'
+            'Cflags: -I${includedir}\n'
+            'Libs:\n',
+            encoding='utf-8',
+        )
+
+    if not (tc / 'include' / 'curl' / 'curl.h').is_file():
+        curl_src = fetch_and_extract(
+            f'curl {CURL_VERSION} (headers)', CURL_URL,
+            f'curl-{CURL_VERSION}.tar.xz', CURL_SHA256,
+            f'curl-{CURL_VERSION}-src', 'include/curl/curl.h', force, workdir,
+        )
+        curl_inc = inc_dir / 'curl'
+        curl_inc.mkdir(parents=True, exist_ok=True)
+        for hdr in sorted((curl_src / 'include' / 'curl').glob('*.h')):
+            shutil.copy2(hdr, curl_inc / hdr.name)
+        (pc_dir / 'libcurl.pc').write_text(
+            'prefix=${pcfiledir}/../..\n'
+            'includedir=${prefix}/include\n\n'
+            'Name: libcurl\n'
+            'Description: libcurl headers (offline stub)\n'
+            f'Version: {CURL_VERSION}\n'
+            'Cflags: -I${includedir}\n'
+            'Libs:\n',
+            encoding='utf-8',
+        )
+
+    # Rewrite any staged prefix paths inside .pc files to portable ${pcfiledir}/../..
     if pc_dir.is_dir():
         stg_posix = staging.as_posix()
         for pc in pc_dir.glob('*.pc'):

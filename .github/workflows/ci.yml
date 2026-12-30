@@ -138,8 +138,6 @@ jobs:
             mingw-w64-i686-zlib
             mingw-w64-i686-libffi
             mingw-w64-i686-pcre2
-            mingw-w64-i686-libpsl
-            mingw-w64-i686-curl
             mingw-w64-i686-openssl
             mingw-w64-i686-sqlite
             mingw-w64-i686-python
@@ -151,7 +149,7 @@ jobs:
           set -euo pipefail
           export PKG_CONFIG_PATH="$PWD/build/deps/x86-prefix/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
           echo 'void lite_view_eval(void *v,const char *j){(void)v;(void)j;} int lite_view_generation(void *v){(void)v;return 0;} const char *lite_view_url(void *v){(void)v;return "http://localhost/";}' > /tmp/view_stubs.c
-          CFLAGS="$(pkg-config --cflags glib-2.0)"
+          CFLAGS="$(pkg-config --cflags glib-2.0 libcurl libpsl)"
           LIBS="$(pkg-config --libs --static glib-2.0)"
           gcc -Os -Wall -Wextra -I overlay/src/lite -I dist/sdk/include -I build/stage/src -I build/stage/src/lite -DCURL_STATICLIB $CFLAGS tests/test_sdk_units.c /tmp/view_stubs.c overlay/src/lite/lite_host.c overlay/src/lite/platform/platform_win32.c overlay/src/offline_net_shim.c -lws2_32 -liphlpapi -lole32 -luuid -lshlwapi -lwinmm -lshell32 -o /tmp/test_units_sys.exe $LIBS && /tmp/test_units_sys.exe
           gcc -Os -Wall -Wextra -DNS_GUI_HTTP_BACKEND_NONE=1 -I overlay/src/lite -I dist/sdk/include -I build/stage/src -I build/stage/src/lite -DCURL_STATICLIB $CFLAGS tests/test_sdk_units.c /tmp/view_stubs.c overlay/src/lite/lite_host.c overlay/src/lite/platform/platform_win32.c overlay/src/offline_net_shim.c -lws2_32 -liphlpapi -lole32 -luuid -lshlwapi -lwinmm -lshell32 -o /tmp/test_units_none.exe $LIBS && /tmp/test_units_none.exe
