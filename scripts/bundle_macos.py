@@ -210,12 +210,21 @@ def build_bundle(exe_path, out_dir, app_name='NorthstarGUI', version='1.2.0',
     return app_dir
 
 
+def _default_version():
+    vf = Path(__file__).resolve().parents[1] / 'VERSION'
+    if vf.is_file():
+        v = vf.read_text(encoding='utf-8').strip()
+        if v:
+            return v[1:] if (v.startswith('v') and len(v) > 1 and v[1].isdigit()) else v
+    return '1.2.0'
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--exe', required=True, help='path to built northstar-gui Mach-O executable')
     ap.add_argument('--out', required=True, help='output directory for NorthstarGUI.app')
     ap.add_argument('--app-name', default='NorthstarGUI')
-    ap.add_argument('--version', default='1.2.0')
+    ap.add_argument('--version', default=_default_version())
     ap.add_argument('--bundle-id', default='io.github.pivcc.northstar-gui')
     a = ap.parse_args()
     if sys.platform != 'darwin':

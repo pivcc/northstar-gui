@@ -3754,16 +3754,59 @@ ns_gui_app_run(NsGuiApp *app)
 #endif
     }
     if (!start_url) {
-        char *dir = self_exe_dir();
-        char *path = dir ? g_build_filename(dir, NS_GUI_HOME_FILE, NULL) : NULL;
-        if (path && g_file_test(path, G_FILE_TEST_IS_REGULAR)) {
-            default_url = ns_url_from_local_path(path);
-            start_url = default_url;
+        static const char *const kRelCandidates[] = {
+            "web" G_DIR_SEPARATOR_S NS_GUI_HOME_FILE,
+            NS_GUI_HOME_FILE,
+            "hello-ui" G_DIR_SEPARATOR_S NS_GUI_HOME_FILE,
+        };
+        char *exe_dir = self_exe_dir();
+        char *cwd = g_get_current_dir();
+        const char *roots[2] = { exe_dir, cwd };
+        for (size_t r = 0; r < G_N_ELEMENTS(roots) && !start_url; r++) {
+            if (!roots[r]) continue;
+            for (size_t c = 0; c < G_N_ELEMENTS(kRelCandidates); c++) {
+                char *cand = g_build_filename(roots[r], kRelCandidates[c], NULL);
+                if (cand && g_file_test(cand, G_FILE_TEST_IS_REGULAR)) {
+                    default_url = ns_url_from_local_path(cand);
+                    start_url = default_url;
+                    g_free(cand);
+                    break;
+                }
+                g_free(cand);
+            }
         }
-        g_free(path);
-        g_free(dir);
+        g_free(cwd);
+        g_free(exe_dir);
     }
-    if (!start_url) start_url = "about:start";
+    if (!start_url) {
+        static const char kWelcomeHtml[] =
+            "<!doctype html><html lang='zh-CN'><head><meta charset='utf-8'>"
+            "<title>Northstar GUI</title>"
+            "<style>*{box-sizing:border-box}body{margin:0;padding:40px;background:#0f141d;"
+            "color:#e6edf3;font-family:'Microsoft YaHei','Noto Sans CJK SC','Segoe UI',sans-serif}"
+            ".card{max-width:680px;margin:48px auto;padding:28px 32px;background:#161d29;"
+            "border:1px solid #2b3648;border-radius:12px}"
+            "h1{margin:0 0 10px;font-size:24px;color:#f8fafc}"
+            "p,li{color:#94a3b8;line-height:1.7;font-size:14px}"
+            "code{background:#0b1018;color:#7ee787;padding:2px 6px;border-radius:4px;"
+            "font-family:Consolas,'Noto Sans Mono CJK SC',monospace}</style></head>"
+            "<body><div class='card'><h1>Northstar GUI</h1>"
+            "<p>No <code>index.html</code> was found next to the executable or in the current directory.</p>"
+            "<ul><li>Place <code>index.html</code> (or <code>web/index.html</code>) beside <code>northstar-gui</code> and relaunch.</li>"
+            "<li>Or run <code>northstar-gui path/to/index.html --dev</code> for live reload &amp; console logs.</li>"
+            "<li>Engine version: <code>" NS_VERSION "</code></li></ul></div></body></html>";
+#if defined(NS_OFFLINE)
+        static const char kWelcomeUrl[] = "http://northstar.local/welcome.html";
+        ns_offline_set_mem_html(kWelcomeUrl, kWelcomeHtml, sizeof(kWelcomeHtml) - 1);
+        default_url = g_strdup(kWelcomeUrl);
+        start_url = default_url;
+#else
+        gchar *b64 = g_base64_encode((const guchar *)kWelcomeHtml, sizeof(kWelcomeHtml) - 1);
+        default_url = g_strconcat("data:text/html;charset=utf-8;base64,", b64, NULL);
+        g_free(b64);
+        start_url = default_url;
+#endif
+    }
 
     lite_view_load(app->view, start_url);
 

@@ -1124,12 +1124,35 @@ def deliver(exe, expected_md5):
 
 
 
+def _project_version():
+    vf = ROOT / 'VERSION'
+    if vf.is_file():
+        v = vf.read_text(encoding='utf-8').strip()
+        if v:
+            return v[1:] if (v.startswith('v') and len(v) > 1 and v[1].isdigit()) else v
+    return '1.2.0'
+
+
+def _verify_sdk_header_version(header_h, expected_ver):
+    txt = Path(header_h).read_text(encoding='utf-8')
+    m_maj = re.search(r'#define\s+NS_GUI_SDK_VERSION_MAJOR\s+(\d+)', txt)
+    m_min = re.search(r'#define\s+NS_GUI_SDK_VERSION_MINOR\s+(\d+)', txt)
+    m_pat = re.search(r'#define\s+NS_GUI_SDK_VERSION_PATCH\s+(\d+)', txt)
+    if m_maj and m_min and m_pat:
+        hdr_ver = '%s.%s.%s' % (m_maj.group(1), m_min.group(1), m_pat.group(1))
+        if hdr_ver != expected_ver:
+            raise SystemExit('VERSION mismatch: VERSION file is %s, but %s defines %s' %
+                             (expected_ver, Path(header_h).name, hdr_ver))
+
+
 def _write_sdk_package_files(sdk_dir, lib_subdir, has_headless, is_win, semi_static=False):
     sdk_dir = Path(sdk_dir)
     pc_dir = sdk_dir / 'lib' / lib_subdir / 'pkgconfig'
     cmake_dir = sdk_dir / 'cmake' / 'NorthstarGui'
     pc_dir.mkdir(parents=True, exist_ok=True)
     cmake_dir.mkdir(parents=True, exist_ok=True)
+    sdk_ver = _project_version()
+    _verify_sdk_header_version(sdk_dir / 'include' / 'northstar_gui_sdk.h', sdk_ver)
 
     if is_win:
         sdk_libs = ('-lgdi32 -lwinmm -lshell32 -lole32 -loleaut32 -luuid -limm32 '
@@ -1153,7 +1176,7 @@ def _write_sdk_package_files(sdk_dir, lib_subdir, has_headless, is_win, semi_sta
         'includedir=${prefix}/include\n\n'
         'Name: northstar-gui-sdk\n'
         'Description: Northstar GUI embedded HTML/CSS/JS desktop SDK\n'
-        'Version: 1.2.0\n'
+        'Version: ' + sdk_ver + '\n'
         + ('' if is_win else ('Requires: ' + posix_reqs + '\n'))
         + 'Cflags: -I${includedir}\n'
         'Libs: -L${libdir} -lnorthstar_gui_sdk ' + (sdk_libs if is_win else posix_link) + '\n',
@@ -1166,7 +1189,7 @@ def _write_sdk_package_files(sdk_dir, lib_subdir, has_headless, is_win, semi_sta
             'includedir=${prefix}/include\n\n'
             'Name: northstar-gui-headless\n'
             'Description: Northstar GUI zero-SDL3 offscreen HTML/CSS/JS SDK\n'
-            'Version: 1.2.0\n'
+            'Version: ' + sdk_ver + '\n'
             + ('' if is_win else ('Requires: ' + base_reqs + '\n'))
             + 'Cflags: -I${includedir}\n'
             'Libs: -L${libdir} -lnorthstar_gui_headless ' + (hl_libs if is_win else posix_link) + '\n',
@@ -1206,6 +1229,34 @@ def _write_sdk_package_files(sdk_dir, lib_subdir, has_headless, is_win, semi_sta
         '    IMPORTED_IMPLIB "${_NS_SDK_ROOT}/lib/' + lib_subdir + '/northstar_gui_headless.lib"\n'
         '    INTERFACE_INCLUDE_DIRECTORIES "${_NS_SDK_ROOT}/include"\n'
         '    INTERFACE_COMPILE_DEFINITIONS "NS_GUI_USE_SHARED"\n'
+        '  )\n'
+        'endif()\n'
+        'if(EXISTS "${_NS_SDK_ROOT}/lib/' + lib_subdir + '/libnorthstar_gui_sdk.so" AND NOT TARGET NorthstarGui::sdk_shared)\n'
+        '  add_library(NorthstarGui::sdk_shared SHARED IMPORTED)\n'
+        '  set_target_properties(NorthstarGui::sdk_shared PROPERTIES\n'
+        '    IMPORTED_LOCATION "${_NS_SDK_ROOT}/lib/' + lib_subdir + '/libnorthstar_gui_sdk.so"\n'
+        '    INTERFACE_INCLUDE_DIRECTORIES "${_NS_SDK_ROOT}/include"\n'
+        '  )\n'
+        'endif()\n'
+        'if(EXISTS "${_NS_SDK_ROOT}/lib/' + lib_subdir + '/libnorthstar_gui_headless.so" AND NOT TARGET NorthstarGui::headless_shared)\n'
+        '  add_library(NorthstarGui::headless_shared SHARED IMPORTED)\n'
+        '  set_target_properties(NorthstarGui::headless_shared PROPERTIES\n'
+        '    IMPORTED_LOCATION "${_NS_SDK_ROOT}/lib/' + lib_subdir + '/libnorthstar_gui_headless.so"\n'
+        '    INTERFACE_INCLUDE_DIRECTORIES "${_NS_SDK_ROOT}/include"\n'
+        '  )\n'
+        'endif()\n'
+        'if(EXISTS "${_NS_SDK_ROOT}/lib/' + lib_subdir + '/libnorthstar_gui_sdk.dylib" AND NOT TARGET NorthstarGui::sdk_shared)\n'
+        '  add_library(NorthstarGui::sdk_shared SHARED IMPORTED)\n'
+        '  set_target_properties(NorthstarGui::sdk_shared PROPERTIES\n'
+        '    IMPORTED_LOCATION "${_NS_SDK_ROOT}/lib/' + lib_subdir + '/libnorthstar_gui_sdk.dylib"\n'
+        '    INTERFACE_INCLUDE_DIRECTORIES "${_NS_SDK_ROOT}/include"\n'
+        '  )\n'
+        'endif()\n'
+        'if(EXISTS "${_NS_SDK_ROOT}/lib/' + lib_subdir + '/libnorthstar_gui_headless.dylib" AND NOT TARGET NorthstarGui::headless_shared)\n'
+        '  add_library(NorthstarGui::headless_shared SHARED IMPORTED)\n'
+        '  set_target_properties(NorthstarGui::headless_shared PROPERTIES\n'
+        '    IMPORTED_LOCATION "${_NS_SDK_ROOT}/lib/' + lib_subdir + '/libnorthstar_gui_headless.dylib"\n'
+        '    INTERFACE_INCLUDE_DIRECTORIES "${_NS_SDK_ROOT}/include"\n'
         '  )\n'
         'endif()\n'
     )
@@ -1250,6 +1301,68 @@ def _export_windows_dll(tc, arch, archive_a, header_h, sdk_lib, base_name, sys_l
         raise SystemExit('THIRD-PARTY DLL IMPORTED BY %s: %s' % (dll_name, ', '.join(third)))
     print('    shared  : %s (%.2f MiB, %d exports, 0 third-party DLL) + %s' % (
         dll_path, dll_path.stat().st_size / (1024.0 * 1024.0), len(syms), lib_path.name))
+
+
+def _export_posix_shared(archive_a, header_h, sdk_lib, base_name, pkg_reqs, extra_libs):
+    """Build a standalone Linux (.so) or macOS (.dylib) C-ABI shared library
+    exporting only the public NS_GUI_API symbols (for FFI / Python / Rust / Go)."""
+    hdr_text = Path(header_h).read_text(encoding='utf-8')
+    syms = sorted(set(re.findall(r'NS_GUI_API\s+[^;(]*?\b(ns_gui_[a-z0-9_]+)\s*\(', hdr_text)))
+    if not syms:
+        raise SystemExit('no NS_GUI_API symbols found in %s' % header_h)
+
+    is_darwin = (HOST_OS == 'darwin')
+    ext = '.dylib' if is_darwin else '.so'
+    out_name = 'lib' + base_name + ext
+    out_path = sdk_lib / out_name
+
+    pkg_flags = []
+    if pkg_reqs:
+        r = run(['pkg-config', '--libs'] + list(pkg_reqs))
+        pkg_flags = r.stdout.split()
+
+    with tempfile.TemporaryDirectory(prefix='ns-shared-') as td:
+        td_path = Path(td)
+        if is_darwin:
+            exp_file = td_path / (base_name + '.exp')
+            exp_file.write_text('\n'.join('_' + s for s in syms) + '\n', encoding='utf-8')
+            cxx = shutil.which('clang++') or shutil.which('c++') or 'clang++'
+            undef_flags = []
+            for s in syms:
+                undef_flags += ['-Wl,-u,_' + s]
+            cmd = [
+                cxx, '-dynamiclib', '-Os',
+                '-o', out_path,
+                '-install_name', '@rpath/' + out_name,
+                *undef_flags,
+                '-Wl,-exported_symbols_list,' + str(exp_file),
+                archive_a,
+                *pkg_flags,
+                *extra_libs,
+            ]
+        else:
+            ver_map = td_path / (base_name + '.map')
+            ver_map.write_text(
+                '{\n  global:\n' + '\n'.join('    ' + s + ';' for s in syms) + '\n  local:\n    *;\n};\n',
+                encoding='utf-8',
+            )
+            cxx = shutil.which('g++') or shutil.which('c++') or 'g++'
+            undef_flags = ['-Wl,-u,' + s for s in syms]
+            cmd = [
+                cxx, '-shared', '-Os', '-fPIC',
+                '-o', out_path,
+                '-Wl,-soname,' + out_name,
+                '-Wl,--version-script,' + str(ver_map),
+                *undef_flags,
+                archive_a,
+                *pkg_flags,
+                *extra_libs,
+                '-Wl,--gc-sections', '-Wl,-s',
+            ]
+        run(cmd)
+
+    print('    shared  : %s (%.2f MiB, %d exports)' % (
+        out_path, out_path.stat().st_size / (1024.0 * 1024.0), len(syms)))
 
 
 def _find_linux_static_extras():
@@ -1347,6 +1460,21 @@ def export_sdk_linux(build_dir, out_dir, arch='x64', semi_static=False):
         hl_out = sdk_lib / 'libnorthstar_gui_headless.a'
         merge(hl_out, hl_libs)
         print('    headless: %s (%.2f MiB, zero SDL3)' % (hl_out, hl_out.stat().st_size / (1024.0 * 1024.0)))
+    if HOST_OS == 'darwin':
+        base_pkgs = ['glib-2.0', 'gobject-2.0', 'gio-2.0', 'cairo',
+                     'harfbuzz', 'fontconfig', 'freetype2', 'fribidi', 'zlib']
+        sdk_pkgs = base_pkgs + ['sdl3']
+        extra_sys = ['-lpthread', '-lm']
+    else:
+        base_pkgs = ['glib-2.0', 'gobject-2.0', 'gio-2.0', 'cairo',
+                     'harfbuzz', 'fontconfig', 'freetype2', 'zlib']
+        sdk_pkgs = base_pkgs if semi_static else (base_pkgs + ['sdl3', 'libseccomp', 'fribidi'])
+        extra_sys = ['-ldl', '-lpthread', '-lm']
+    _export_posix_shared(merged_a, sdk_inc / 'northstar_gui_sdk.h', sdk_lib,
+                         'northstar_gui_sdk', sdk_pkgs, extra_sys)
+    if has_hl:
+        _export_posix_shared(hl_out, sdk_inc / 'northstar_gui_headless.h', sdk_lib,
+                             'northstar_gui_headless', base_pkgs, extra_sys)
     _write_sdk_package_files(out_dir, lib_subdir, has_hl, is_win=False, semi_static=semi_static)
     print('    archive : %s (%.2f MiB)' % (merged_a, merged_a.stat().st_size / (1024.0 * 1024.0)))
     print('    cmake   : %s' % (out_dir / 'cmake/NorthstarGui/NorthstarGuiConfig.cmake'))

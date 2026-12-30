@@ -6,18 +6,36 @@
 
 ## 核心亮点
 
-- **极小单文件，6 平台 CI 验证**：Windows x64 `11.46 MiB` / arm64 `10.14 MiB`（x86 本地 `11.57 MiB`）、**0 第三方 DLL**；Linux x64 `8.65 MiB` / arm64 `9.03 MiB` 半静态（11 个系统 `DT_NEEDED`，`GLIBC <= 2.38`）；macOS arm64 `7.05 MiB` / x64 `7.14 MiB`（支持 `scripts/bundle_macos.py` 重定位 `.app`），不依赖 WebView2 或 Chromium 运行时。
-- **同进程可控引擎**：原生提供 BGRA 帧缓冲、跨帧合并脏矩形、无焦点输入直注、确定性 PNG 快照与光标/滚动探针。
-- **零 SDL3 无头 SDK**：内置独立 `libnorthstar_gui_headless.a` / `.dll`，适合内嵌游戏引擎、视频合成器或 CI 截图服务。
-- **开箱即用跨工具链 SDK**：导出纯 C11 ABI + C++17 RAII 封装，附带 CMake / `pkg-config`；Windows 额外提供 **MSVC / FFI 兼容 DLL + `.lib`**（`cl.exe` x64/x86 已实测）。
-- **只读上游，极低维护成本**：`upstream/` 保持只读 Git Submodule，本地适配全部收敛在 `overlay/` 与 2 处最小补丁中。
-- **安全与 DX 齐备**：内置权限白名单、可插拔 HTTP Provider（`system` / `none` / 自定义回调）、`--watch` / `--dev` / `--eval=` / `--dump=` / `--repl`。
+- **极小体积，6 平台 CI 全绿**：Windows x64 `11.46 MiB` / ARM64 `10.14 MiB`（**0 第三方 DLL**）；Linux x64 `8.65 MiB` / ARM64 `9.03 MiB` 半静态（11 个系统 `DT_NEEDED`，`GLIBC <= 2.38`）；macOS ARM64 `7.05 MiB` / x64 `7.14 MiB`（自带重定位 `.app` 打包脚本）。
+- **开箱即用，零构建也能跑**：不传参数自动加载同目录 `web/index.html` / `index.html` / `hello-ui/index.html`，找不到也会显示引导页。
+- **全平台 SDK 与 FFI**：同时导出静态 `.a` 与共享库（Windows MSVC 兼容 `.dll`/`.lib`，Linux `.so`，macOS `.dylib`），附 C11 ABI + C++17 RAII、CMake / `pkg-config` 与零 SDL3 `headless` 库。
+- **只读上游，好维护**：`upstream/` 保持只读 Git Submodule，适配全部收敛在 `overlay/` 与 2 个最小补丁中；支持可插拔 HTTP Provider（`system` / `none` / 自定义回调）和 `--watch` / `--dev` / `--eval=` / `--dump=` / `--repl`。
 
-## 快速开始
+## 快速开始（三档入口）
+
+### 1. 我只想写网页界面（无需编译器）
+
+前往 [Releases](https://github.com/pivcc/northstar-gui/releases) 下载对应平台的 **`*-runtime`** 精简包，解压后：
+
+```bash
+# 直接双击 northstar-gui 即可自动打开 hello-ui/index.html
+# 或指定你自己的 HTML 并开启热重载 + 控制台输出：
+./northstar-gui path/to/index.html --dev
+```
+
+*(macOS 首次打开 ad-hoc 签名应用需执行：`xattr -dr com.apple.quarantine NorthstarGUI.app`。)*
+
+### 2. 我要用 VS / CMake / FFI 集成 SDK（无需 MSYS2）
+
+下载对应平台的 **`*-sdk`** 开发包：
+
+- **Visual Studio / MSVC（Windows）**：直接链接 `sdk/lib/<arch>/northstar_gui_{sdk,headless}.lib` 并定义 `NS_GUI_USE_SHARED`（详见 `sdk-demo/`）。
+- **CMake / `pkg-config` / Python / Rust / Go**：支持 `NorthstarGuiConfig.cmake`、`pkg-config` 以及共享库 `.dll` / `.so` / `.dylib`。
+
+### 3. 我想从源码构建或裁剪引擎
 
 ```bash
 git clone --recurse-submodules https://github.com/pivcc/northstar-gui.git
-
 # 安装系统依赖后（见 docs/zh-CN/构建与命令行.md），一条命令完成准备、编译、门禁校验与 SDK 导出
 python3 scripts/build.py --bootstrap --target=offline --verify --export-sdk
 ```
