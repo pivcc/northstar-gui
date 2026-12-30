@@ -56,6 +56,13 @@ def detect_toolchain(arch: str) -> Path:
         if os.environ.get('NS_MINGW32'):
             cands.append(Path(os.environ['NS_MINGW32']))
         cands.append(Path(r'C:/msys64/mingw32'))
+        for exe in ('i686-w64-mingw32-gcc.exe', 'gcc.exe', 'cmake.exe'):
+            p = shutil.which(exe)
+            if p:
+                cands.append(Path(p).resolve().parent.parent)
+        p = sys.executable
+        if p:
+            cands.append(Path(p).resolve().parent.parent)
     elif arch == 'arm64':
         if os.environ.get('NS_CLANGARM64'):
             cands.append(Path(os.environ['NS_CLANGARM64']))

@@ -99,8 +99,15 @@ def _detect_mingw32():
     if envd:
         cands.append(Path(envd))
     cands += [Path(r'C:/msys64/mingw32')]
+    for exe in ('i686-w64-mingw32-gcc.exe', 'gcc.exe', 'meson.exe'):
+        p = shutil.which(exe)
+        if p:
+            cands.append(Path(p).resolve().parent.parent)
+    cands.append(Path(sys.executable).resolve().parent.parent)
     for c in cands:
-        if _detect_c_compiler(c, 'x86').is_file():
+        if (c / 'bin' / 'i686-w64-mingw32-gcc.exe').is_file() or (
+            'mingw32' in str(c).lower() and _detect_c_compiler(c, 'x86').is_file()
+        ):
             return c
     return Path(r'C:/msys64/mingw32')
 
