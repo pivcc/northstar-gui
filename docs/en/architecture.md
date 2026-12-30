@@ -28,7 +28,7 @@ build/stage/ (temporary build tree, gitignored)
 
 ## 2. Platform, Network & Licensing Boundaries
 
-| Layer | Windows x64 / x86 / arm64 (CI pending) | Linux x64 / arm64 (semi-static / dynamic) | macOS arm64 / x64 |
+| Layer | Windows x64 / x86 / arm64 | Linux x64 / arm64 (semi-static / dynamic) | macOS arm64 / x64 |
 |---|---|---|---|
 | Window & input | Minimal static SDL3 `3.4.22` (`DIALOG/TRAY=ON`) | Semi-static SDL3 `3.4.22` (`WAYLAND/X11_SHARED` + `DIALOG/TRAY/OFFSCREEN=ON`) or system `libsdl3-dev` | Homebrew / tarball `SDL3` (CI headless defaults to `SDL_VIDEODRIVER=dummy`) |
 | Text backend | DirectWrite + Cairo Win32 (zero font-stack DLLs) | `web-text-lib` + Fontconfig / FreeType / HarfBuzz (`fribidi`/`libthai`/`libseccomp` static in semi-static mode) | `web-text-lib` + Fontconfig / FreeType / HarfBuzz / FriBidi |
@@ -40,15 +40,15 @@ build/stage/ (temporary build tree, gitignored)
 
 ## 3. Measured Verification Status
 
-| Metric | Windows x64 (CI) | Linux x64 / arm64 (CI 24.04) | macOS arm64 / x64 (CI) |
+| Metric | Windows x64 / arm64 (CI) | Linux x64 / arm64 (CI 24.04) | macOS arm64 / x64 (CI) |
 |---|---|---|---|
-| Binary | `11.46 MiB` (`12,017,152 B`) | `8.65 MiB` / `9.03 MiB` (semi-static) | `7.05 MiB` / `7.14 MiB` |
-| Static / shared SDK | `headless` `19.48 MiB`; DLL `11.39`/`10.16 MiB` (MSVC x64 verified) | `sdk` `18.80`/`20.05 MiB`; `headless` `14.28`/`15.17 MiB` | `sdk` `10.81`/`10.99 MiB`; `headless` `10.71`/`10.89 MiB` |
-| Dependency closure | **0 third-party DLLs**, GUI `00000002` | **11** system `DT_NEEDED`, `GLIBC <= 2.38` | `otool -L` **11 dylibs** (relocatable `.app` bundler) |
+| Binary | `11.46 MiB` / `10.14 MiB` | `8.65 MiB` / `9.03 MiB` (semi-static) | `7.05 MiB` / `7.14 MiB` |
+| Static / shared SDK | `sdk` `24.66`/`22.78 MiB`; `headless` `19.48`/`18.91 MiB`; DLL `11.39`/`10.08 MiB` (x64 MSVC verified) | `sdk` `18.80`/`20.05 MiB`; `headless` `14.28`/`15.17 MiB` (real C11/C++17 link) | `sdk` `10.81`/`10.99 MiB`; `headless` `10.71`/`10.89 MiB` (x64 `.app` `18.86 MiB`) |
+| Dependency closure | **0 third-party DLLs**, GUI `00000002` | **11** system `DT_NEEDED`, `GLIBC <= 2.38` | `otool -L` **11 dylibs** (`.app` 23 bundled dylibs, ad-hoc signed) |
 | Unit tests | `sdk_units` **`43/43`** (`system`/`none`) | `sdk_units` **`44/44`**, `headless_multi` **`11/11`** | `sdk_units` **`44/44`**, `headless_multi` **`11/11`** |
 | Baseline MD5 | `97F93B16FC6E2D9FF15CDA033F3B6516` | `72ABF09FA01D9E04CD5216B5573E1AFC` | arm64 `9CC04524...` / x64 `0C57CD40...` |
 
-*(Note: Windows x86 was verified locally at `11.57 MiB`, 0 third-party DLLs, `sdk_units 43/43`, `headless_multi 11/11`, and MSVC x86 `.lib`, but MSYS2 removed `mingw-w64-i686-glib2` in 2026 so rolling CI omits x86. Windows ARM64 via `windows-11-arm` + `CLANGARM64` is being verified in CI.)*
+*(Note: Windows x86 was verified locally at `11.57 MiB`, 0 third-party DLLs, `sdk_units 43/43`, `headless_multi 11/11`, and MSVC x86 `.lib`, but MSYS2 removed `mingw-w64-i686-glib2` in 2026 so rolling CI omits x86.)*
 
 **Known limitations**: upstream lacks `background-clip: text` and `backdrop-filter: blur(...)`; no Chromium-style DevTools GUI, multi-window manager, or auto-updater; `offline` disables audio/video/WebGL/PDF.js/WASM by default; real-desktop Linux `IBus`/`Fcitx5` + Cairo menu regression, macOS display/Retina inspection, and Apple notarization require native hardware and developer certificates.
 

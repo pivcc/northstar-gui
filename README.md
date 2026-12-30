@@ -6,7 +6,7 @@
 
 ## 核心亮点
 
-- **极小单文件，跨平台低依赖**：Windows x64 `11.46 MiB`（x86 `11.57 MiB`）、**0 第三方 DLL**；Linux x64 `8.65 MiB` / arm64 `9.03 MiB` 半静态（11 个系统 `DT_NEEDED`，`GLIBC <= 2.38`）；macOS arm64 `7.05 MiB` / x64 `7.14 MiB`（支持 `scripts/bundle_macos.py` 重定位 `.app`），不依赖 WebView2 或 Chromium 运行时。
+- **极小单文件，6 平台 CI 验证**：Windows x64 `11.46 MiB` / arm64 `10.14 MiB`（x86 本地 `11.57 MiB`）、**0 第三方 DLL**；Linux x64 `8.65 MiB` / arm64 `9.03 MiB` 半静态（11 个系统 `DT_NEEDED`，`GLIBC <= 2.38`）；macOS arm64 `7.05 MiB` / x64 `7.14 MiB`（支持 `scripts/bundle_macos.py` 重定位 `.app`），不依赖 WebView2 或 Chromium 运行时。
 - **同进程可控引擎**：原生提供 BGRA 帧缓冲、跨帧合并脏矩形、无焦点输入直注、确定性 PNG 快照与光标/滚动探针。
 - **零 SDL3 无头 SDK**：内置独立 `libnorthstar_gui_headless.a` / `.dll`，适合内嵌游戏引擎、视频合成器或 CI 截图服务。
 - **开箱即用跨工具链 SDK**：导出纯 C11 ABI + C++17 RAII 封装，附带 CMake / `pkg-config`；Windows 额外提供 **MSVC / FFI 兼容 DLL + `.lib`**（`cl.exe` x64/x86 已实测）。

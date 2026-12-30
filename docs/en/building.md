@@ -126,7 +126,7 @@ python3 scripts/bundle_macos.py --exe /tmp/ns-build/out/build-offline-darwin-arm
 | macOS arm64 | `macos-latest` | ✅ Passing | `7.05 MiB` | 11 dylibs (`otool -L`) | SDK `10.81 MiB` / headless `10.71 MiB`, `11/11` headless + `44/44` units |
 | macOS x64 | `macos-15-intel` | ✅ Passing | `7.14 MiB` | 11 dylibs (`otool -L`) | CI uses pip venv `meson` + direct `fribidi`/`SDL3` builds to avoid Intel source cascades |
 | Windows x86 | — | ⚠️ Local only | — | — | MSYS2 removed `mingw-w64-i686-glib2` in 2026; local/archived MSYS2 still supported |
-| Windows arm64 | `windows-11-arm` | Planned | — | — | Free on public repos; candidate for MSYS2 `CLANGARM64` |
+| Windows arm64 | `windows-11-arm` | ✅ Passing | `10.14 MiB` | 0 third-party DLLs (PE GUI) | MSYS2 `CLANGARM64`, identical MD5 to x64, SDK `22.78 MiB` / headless `18.91 MiB`, `43/43` units |
 
 ## 5. Running Tests & Examples
 

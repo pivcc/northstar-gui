@@ -1754,7 +1754,7 @@ def main():
             elif EXPECT_MD5_OVERRIDE:
                 expect = EXPECT_MD5_OVERRIDE
             elif IS_WIN:
-                expect = EXPECT_MD5 if arch in ('x64', 'x86') else None
+                expect = EXPECT_MD5 if arch in ('x64', 'x86', 'arm64') else None
             elif HOST_OS == 'darwin':
                 expect = EXPECT_MD5_DARWIN.get(arch)
             else:

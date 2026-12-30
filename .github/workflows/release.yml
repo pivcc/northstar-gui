@@ -70,10 +70,7 @@ jobs:
           msystem: ${{ matrix.msystem }}
           install: ${{ matrix.pkgs }}
       - name: Bootstrap, verify and export SDK (Windows ${{ matrix.arch }})
-        run: |
-          MD5_ARG=""
-          if [ "${{ matrix.arch }}" = "arm64" ]; then MD5_ARG="--no-md5-gate"; fi
-          python scripts/build.py --bootstrap --target=offline --arch=${{ matrix.arch }} --opt=s $MD5_ARG --verify --export-sdk --dist build/dist-${{ matrix.arch }}
+        run: python scripts/build.py --bootstrap --target=offline --arch=${{ matrix.arch }} --opt=s --verify --export-sdk --dist build/dist-${{ matrix.arch }}
       - name: Package Windows ${{ matrix.arch }}
         shell: pwsh
         run: |

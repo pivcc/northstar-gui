@@ -139,7 +139,7 @@ jobs:
             mingw-w64-clang-aarch64-python
             git
       - name: Bootstrap, verify and export SDK (Windows arm64)
-        run: python scripts/build.py --bootstrap --target=offline --arch=arm64 --no-md5-gate --verify --export-sdk
+        run: python scripts/build.py --bootstrap --target=offline --arch=arm64 --verify --export-sdk
       - name: Run SDK unit tests (Windows arm64)
         run: |
           set -euo pipefail
