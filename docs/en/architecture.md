@@ -1,4 +1,4 @@
-**English** | [简体中文](../zh-CN/架构与维护.md)
+**English** | [简体中文](../zh-CN/%E6%9E%B6%E6%9E%84%E4%B8%8E%E7%BB%B4%E6%8A%A4.md)
 
 # Architecture, Status & Maintenance
 
@@ -48,7 +48,7 @@ build/stage/ (temporary build tree, gitignored)
 | Unit tests | `sdk_units` **`43/43`** (`system`/`none`) | `sdk_units` **`44/44`**, `headless_multi` **`11/11`** | `sdk_units` **`44/44`**, `headless_multi` **`11/11`** |
 | Baseline MD5 | `97F93B16FC6E2D9FF15CDA033F3B6516` | `72ABF09FA01D9E04CD5216B5573E1AFC` | arm64 `9CC04524...` / x64 `0C57CD40...` |
 
-*(Note: Windows x86 was verified locally at `11.57 MiB`, 0 third-party DLLs, `sdk_units 43/43`, `headless_multi 11/11`, and MSVC x86 `.lib`, but MSYS2 removed `mingw-w64-i686-glib2` in 2026 so rolling CI omits x86.)*
+*(Note: Windows x86 `MINGW32` is also CI-green at `10.99 MiB`, 0 third-party DLLs, `sdk` `19.65 MiB` / `headless` `16.40 MiB` / DLL `10.92 MiB`, `sdk_units 43/43` (`system`/`none`), identical MD5 `97F93B16FC6E2D9FF15CDA033F3B6516`, and MSVC x86 `.lib` verified; `scripts/build_cairo_nofont.py --arch=x86` automatically builds static `glib-2.82.5` and fetches header-only `libpsl`/`curl` from SHA-256-verified official sources when omitted by MSYS2.)*
 
 **Known limitations**: upstream lacks `background-clip: text` and `backdrop-filter: blur(...)`; no Chromium-style DevTools GUI, multi-window manager, or auto-updater; `offline` disables audio/video/WebGL/PDF.js/WASM by default; real-desktop Linux `IBus`/`Fcitx5` + Cairo menu regression, macOS display/Retina inspection, and Apple notarization require native hardware and developer certificates.
 

@@ -1,4 +1,4 @@
-**English** | [简体中文](../zh-CN/构建与命令行.md)
+**English** | [简体中文](../zh-CN/%E6%9E%84%E5%BB%BA%E4%B8%8E%E5%91%BD%E4%BB%A4%E8%A1%8C.md)
 
 # Building & CLI Guide
 
@@ -25,11 +25,12 @@ pacman -S --needed \
   mingw-w64-ucrt-x86_64-libpng mingw-w64-ucrt-x86_64-zlib mingw-w64-ucrt-x86_64-libffi \
   mingw-w64-ucrt-x86_64-pcre2 mingw-w64-ucrt-x86_64-python
 
-# MinGW32 shell (only needed for Windows x86; pixman/libpng are fetched and built automatically)
+# MinGW32 shell (only needed for Windows x86; static pixman/libpng/cairo/glib and libpsl/curl headers are fetched automatically)
 pacman -S --needed \
   mingw-w64-i686-gcc mingw-w64-i686-meson mingw-w64-i686-ninja \
-  mingw-w64-i686-cmake mingw-w64-i686-glib2 mingw-w64-i686-zlib \
-  mingw-w64-i686-libffi mingw-w64-i686-pcre2 mingw-w64-i686-python
+  mingw-w64-i686-cmake mingw-w64-i686-pkgconf mingw-w64-i686-zlib \
+  mingw-w64-i686-libffi mingw-w64-i686-pcre2 \
+  mingw-w64-i686-openssl mingw-w64-i686-sqlite mingw-w64-i686-python
 ```
 
 ### One-Command Build (Recommended)
@@ -125,7 +126,7 @@ python3 scripts/bundle_macos.py --exe /tmp/ns-build/out/build-offline-darwin-arm
 | Linux arm64 | `ubuntu-24.04-arm` + 24.04 Docker | ✅ Passing | `9.03 MiB` | 11 system `DT_NEEDED`, `GLIBC <= 2.38` | Semi-static, identical MD5 to Linux x64, SDK `20.05 MiB` / headless `15.17 MiB` |
 | macOS arm64 | `macos-latest` | ✅ Passing | `7.05 MiB` | 11 dylibs (`otool -L`) | SDK `10.81 MiB` / headless `10.71 MiB`, `11/11` headless + `44/44` units |
 | macOS x64 | `macos-15-intel` | ✅ Passing | `7.14 MiB` | 11 dylibs (`otool -L`) | CI uses pip venv `meson` + direct `fribidi`/`SDL3` builds to avoid Intel source cascades |
-| Windows x86 | — | ⚠️ Local only | — | — | MSYS2 removed `mingw-w64-i686-glib2` in 2026; local/archived MSYS2 still supported |
+| Windows x86 | `windows-latest` | ✅ Passing | `10.99 MiB` | 0 third-party DLLs (PE GUI) | MSYS2 `MINGW32` + auto-built static `glib-2.82.5` + header-only `libpsl`/`curl` + MSVC `cl.exe` x86 verified |
 | Windows arm64 | `windows-11-arm` | ✅ Passing | `10.14 MiB` | 0 third-party DLLs (PE GUI) | MSYS2 `CLANGARM64`, identical MD5 to x64, SDK `22.78 MiB` / headless `18.91 MiB`, `43/43` units |
 
 ## 5. Running Tests & Examples

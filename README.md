@@ -6,7 +6,7 @@
 
 ## 核心亮点
 
-- **极小体积，6 平台 CI 全绿**：Windows x64 `11.46 MiB` / ARM64 `10.14 MiB`（**0 第三方 DLL**）；Linux x64 `8.65 MiB` / ARM64 `9.03 MiB` 半静态（11 个系统 `DT_NEEDED`，`GLIBC <= 2.38`）；macOS ARM64 `7.05 MiB` / x64 `7.14 MiB`（自带重定位 `.app` 打包脚本）。
+- **极小体积，7 平台 CI 全绿**：Windows x64 `11.46 MiB` / x86 `10.99 MiB` / ARM64 `10.14 MiB`（**0 第三方 DLL**）；Linux x64 `8.65 MiB` / ARM64 `9.03 MiB` 半静态（11 个系统 `DT_NEEDED`，`GLIBC <= 2.38`）；macOS ARM64 `7.05 MiB` / x64 `7.14 MiB`（自带重定位 `.app` 打包脚本）。
 - **开箱即用，零构建也能跑**：不传参数自动加载同目录 `web/index.html` / `index.html` / `hello-ui/index.html`，找不到也会显示引导页。
 - **全平台 SDK 与 FFI**：同时导出静态 `.a` 与共享库（Windows MSVC 兼容 `.dll`/`.lib`，Linux `.so`，macOS `.dylib`），附 C11 ABI + C++17 RAII、CMake / `pkg-config` 与零 SDL3 `headless` 库。
 - **只读上游，好维护**：`upstream/` 保持只读 Git Submodule，适配全部收敛在 `overlay/` 与 2 个最小补丁中；支持可插拔 HTTP Provider（`system` / `none` / 自定义回调）和 `--watch` / `--dev` / `--eval=` / `--dump=` / `--repl`。
@@ -43,7 +43,7 @@ python3 scripts/build.py --bootstrap --target=offline --verify --export-sdk
 ## 文档
 
 - [`docs/README.md`](docs/README.md) — 双语文档总入口
-- 简体中文：[`架构、状态与维护`](docs/zh-CN/架构与维护.md) · [`构建与命令行`](docs/zh-CN/构建与命令行.md) · [`SDK 使用指南`](docs/zh-CN/SDK使用指南.md)
+- 简体中文：[`架构、状态与维护`](docs/zh-CN/%E6%9E%B6%E6%9E%84%E4%B8%8E%E7%BB%B4%E6%8A%A4.md) · [`构建与命令行`](docs/zh-CN/%E6%9E%84%E5%BB%BA%E4%B8%8E%E5%91%BD%E4%BB%A4%E8%A1%8C.md) · [`SDK 使用指南`](docs/zh-CN/SDK%E4%BD%BF%E7%94%A8%E6%8C%87%E5%8D%97.md)
 - English：[`architecture`](docs/en/architecture.md) · [`building`](docs/en/building.md) · [`sdk-guide`](docs/en/sdk-guide.md)
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) — 贡献约定
 

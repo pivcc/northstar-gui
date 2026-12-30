@@ -10,9 +10,6 @@ permissions:
   contents: write
 
 jobs:
-  # Note: Windows x86 (MINGW32) is intentionally omitted from rolling GitHub
-  # Actions builds because MSYS2 removed `mingw-w64-i686-glib2` in 2026. Local
-  # builds using an archived MSYS2 MINGW32 environment remain supported.
   windows:
     name: windows-${{ matrix.arch }}
     strategy:
@@ -36,6 +33,22 @@ jobs:
               mingw-w64-ucrt-x86_64-libffi
               mingw-w64-ucrt-x86_64-pcre2
               mingw-w64-ucrt-x86_64-python
+              git
+          - arch: x86
+            runner: windows-latest
+            msystem: MINGW32
+            pkgs: >-
+              mingw-w64-i686-gcc
+              mingw-w64-i686-meson
+              mingw-w64-i686-ninja
+              mingw-w64-i686-cmake
+              mingw-w64-i686-pkgconf
+              mingw-w64-i686-zlib
+              mingw-w64-i686-libffi
+              mingw-w64-i686-pcre2
+              mingw-w64-i686-openssl
+              mingw-w64-i686-sqlite
+              mingw-w64-i686-python
               git
           - arch: arm64
             runner: windows-11-arm
@@ -272,5 +285,5 @@ jobs:
             ### Notes
 
             - **macOS**: `NorthstarGUI.app` is **ad-hoc signed** and not Apple-notarized yet; on first launch run `xattr -dr com.apple.quarantine NorthstarGUI.app` or allow it in Privacy & Security.
-            - **Windows x86**: omitted from GitHub Actions because MSYS2 removed `mingw-w64-i686-glib2` in 2026; local/archived MSYS2 `MINGW32` builds remain supported.
+            - **Windows x86**: built on MSYS2 `MINGW32` with SHA-256-verified static `glib-2.82.5` and header-only `libpsl`/`curl` (0 third-party DLLs, MSVC x86 `.lib` compatible).
             - **License**: `GPL-3.0-or-later` (statically linking the SDK inherits GPLv3; proprietary hosts should use separate-process IPC).

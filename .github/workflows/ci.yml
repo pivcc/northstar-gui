@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, feat/multi-platform-ci, feat/dx-and-packaging, feat/windows-x86-ci]
+    branches: [main, feat/multi-platform-ci, feat/dx-and-packaging]
   pull_request:
     branches: [main]
   workflow_dispatch:

@@ -6,7 +6,7 @@ A lightweight, cross-platform HTML/CSS/JS desktop GUI shell and C/C++17 SDK buil
 
 ## Highlights
 
-- **Tiny binaries, 6-platform CI green**: Windows x64 `11.46 MiB` / ARM64 `10.14 MiB` (**0 third-party DLLs**); Linux x64 `8.65 MiB` / ARM64 `9.03 MiB` semi-static (11 system `DT_NEEDED`, `GLIBC <= 2.38`); macOS ARM64 `7.05 MiB` / x64 `7.14 MiB` (relocatable `.app` bundler).
+- **Tiny binaries, 7-platform CI green**: Windows x64 `11.46 MiB` / x86 `10.99 MiB` / ARM64 `10.14 MiB` (**0 third-party DLLs**); Linux x64 `8.65 MiB` / ARM64 `9.03 MiB` semi-static (11 system `DT_NEEDED`, `GLIBC <= 2.38`); macOS ARM64 `7.05 MiB` / x64 `7.14 MiB` (relocatable `.app` bundler).
 - **Zero-config startup**: launching with no arguments auto-loads `web/index.html`, `index.html`, or `hello-ui/index.html`, falling back to a built-in welcome page.
 - **Cross-platform SDK & FFI**: ships static `.a` and shared libraries (Windows MSVC-ready `.dll`/`.lib`, Linux `.so`, macOS `.dylib`), C11 ABI + C++17 RAII, CMake / `pkg-config`, and zero-SDL3 `headless`.
 - **Read-only upstream & rich DX**: `upstream/` stays a clean Git submodule with customizations isolated in `overlay/` and 2 minimal patches; pluggable HTTP provider (`system` / `none` / custom callback) plus `--watch` / `--dev` / `--eval=` / `--dump=` / `--repl`.
@@ -44,7 +44,7 @@ python3 scripts/build.py --bootstrap --target=offline --verify --export-sdk
 
 - [`docs/README.md`](docs/README.md) — Bilingual index
 - English: [`architecture`](docs/en/architecture.md) · [`building`](docs/en/building.md) · [`sdk-guide`](docs/en/sdk-guide.md)
-- 简体中文：[`架构、状态与维护`](docs/zh-CN/架构与维护.md) · [`构建与命令行`](docs/zh-CN/构建与命令行.md) · [`SDK 使用指南`](docs/zh-CN/SDK使用指南.md)
+- 简体中文：[`架构、状态与维护`](docs/zh-CN/%E6%9E%B6%E6%9E%84%E4%B8%8E%E7%BB%B4%E6%8A%A4.md) · [`构建与命令行`](docs/zh-CN/%E6%9E%84%E5%BB%BA%E4%B8%8E%E5%91%BD%E4%BB%A4%E8%A1%8C.md) · [`SDK 使用指南`](docs/zh-CN/SDK%E4%BD%BF%E7%94%A8%E6%8C%87%E5%8D%97.md)
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) — Contribution guidelines
 
 ## License
