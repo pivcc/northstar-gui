@@ -114,10 +114,11 @@ jobs:
         run: |
           VER="${GITHUB_REF_NAME:-dev}"
           ARCH="${{ matrix.arch }}"
-          mkdir -p release-assets "build/pkg-linux-${ARCH}"
-          cp "dist/linux-${ARCH}/northstar-gui" LICENSE THIRD-PARTY-LICENSES.md "build/pkg-linux-${ARCH}/"
-          cp -r dist/sdk "build/pkg-linux-${ARCH}/sdk"
-          tar -C "build/pkg-linux-${ARCH}" -czf "release-assets/northstar-gui-${VER}-linux-${ARCH}.tar.gz" .
+          PKG="/tmp/pkg-linux-${ARCH}"
+          rm -rf "$PKG" && mkdir -p release-assets "$PKG"
+          cp "dist/linux-${ARCH}/northstar-gui" LICENSE THIRD-PARTY-LICENSES.md "$PKG/"
+          cp -r dist/sdk "$PKG/sdk"
+          tar -C "$PKG" -czf "release-assets/northstar-gui-${VER}-linux-${ARCH}.tar.gz" .
       - uses: actions/upload-artifact@v4
         with:
           name: release-linux-${{ matrix.arch }}
