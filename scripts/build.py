@@ -112,6 +112,10 @@ def _detect_clangarm64():
     if envd:
         cands.append(Path(envd))
     cands += [Path(r'C:/msys64/clangarm64')]
+    for exe in ('clang.exe', 'meson.exe'):
+        p = shutil.which(exe)
+        if p:
+            cands.append(Path(p).resolve().parent.parent)
     for c in cands:
         if (c / 'bin' / 'clang.exe').is_file():
             return c

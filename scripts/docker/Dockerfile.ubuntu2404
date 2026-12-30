@@ -61,10 +61,11 @@ CMD ["bash", "-lc", "\
   case \"$(uname -m)\" in aarch64|arm64) ARCH=arm64 ;; esac; \
   python3 scripts/build.py --fetch-subprojects; \
   python3 scripts/build_sdl3.py --arch=\"$ARCH\" --build-root /tmp/ns-sdl3; \
-  MD5_ARG=; if [ \"$ARCH\" != x64 ]; then MD5_ARG=--no-md5-gate; fi; \
-  python3 scripts/build.py --target=offline --arch=\"$ARCH\" --semi-static --verify --export-sdk $MD5_ARG --build-root /tmp/ns-build; \
+  python3 scripts/build.py --target=offline --arch=\"$ARCH\" --semi-static --verify --export-sdk --build-root /tmp/ns-build; \
+  BDIR=/tmp/ns-build/out/build-offline-linux-semistatic; \
+  if [ \"$ARCH\" != x64 ]; then BDIR=\"${BDIR}-${ARCH}\"; fi; \
   echo '=== GLIBC max symbol version ==='; \
-  readelf -V /tmp/ns-build/out/build-offline-linux-semistatic/src/lite/northstar-gui | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -n 5; \
+  readelf -V \"${BDIR}/src/lite/northstar-gui\" | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -n 5; \
   mkdir -p \"dist/linux-${ARCH}\"; \
-  cp /tmp/ns-build/out/build-offline-linux-semistatic/src/lite/northstar-gui \"dist/linux-${ARCH}/northstar-gui\" \
+  cp \"${BDIR}/src/lite/northstar-gui\" \"dist/linux-${ARCH}/northstar-gui\" \
 "]

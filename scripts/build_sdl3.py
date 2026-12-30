@@ -60,6 +60,13 @@ def detect_toolchain(arch: str) -> Path:
         if os.environ.get('NS_CLANGARM64'):
             cands.append(Path(os.environ['NS_CLANGARM64']))
         cands.append(Path(r'C:/msys64/clangarm64'))
+        for exe in ('clang.exe', 'cmake.exe'):
+            p = shutil.which(exe)
+            if p:
+                cands.append(Path(p).resolve().parent.parent)
+        p = sys.executable
+        if p:
+            cands.append(Path(p).resolve().parent.parent)
     else:
         if os.environ.get('NS_UCRT'):
             cands.append(Path(os.environ['NS_UCRT']))
