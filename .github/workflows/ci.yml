@@ -54,7 +54,7 @@ jobs:
             # Verify exported .so shared libraries load cleanly (FFI smoke test)
             test -s "dist/sdk/lib/linux-${ARCH}/libnorthstar_gui_sdk.so"
             test -s "dist/sdk/lib/linux-${ARCH}/libnorthstar_gui_headless.so"
-            python3 -c "import ctypes; s=ctypes.CDLL(\"dist/sdk/lib/linux-${ARCH}/libnorthstar_gui_sdk.so\"); h=ctypes.CDLL(\"dist/sdk/lib/linux-${ARCH}/libnorthstar_gui_headless.so\"); s.ns_gui_version.restype=ctypes.c_char_p; h.ns_gui_hs_config_init; print(\"SO OK:\", s.ns_gui_version().decode())"
+            python3 -c "import ctypes; s=ctypes.CDLL(\"dist/sdk/lib/linux-${ARCH}/libnorthstar_gui_sdk.so\"); h=ctypes.CDLL(\"dist/sdk/lib/linux-${ARCH}/libnorthstar_gui_headless.so\"); s.ns_gui_version.restype=ctypes.c_char_p; h.ns_gui_headless_create; print(\"SO OK:\", s.ns_gui_version().decode())"
             echo "void lite_view_eval(void *v,const char *j){(void)v;(void)j;} int lite_view_generation(void *v){(void)v;return 0;} const char *lite_view_url(void *v){(void)v;return \"http://localhost/\";}" > /tmp/view_stubs.c
             CFLAGS="$(pkg-config --cflags glib-2.0)"
             LIBS="$(pkg-config --libs glib-2.0)"
@@ -252,7 +252,7 @@ jobs:
           test -s /tmp/sdk_demo_cpp.png && test -s /tmp/sdk_demo_c.png
           test -s "dist/sdk/lib/darwin-${{ matrix.arch }}/libnorthstar_gui_sdk.dylib"
           test -s "dist/sdk/lib/darwin-${{ matrix.arch }}/libnorthstar_gui_headless.dylib"
-          python3 -c "import ctypes; s=ctypes.CDLL('dist/sdk/lib/darwin-${{ matrix.arch }}/libnorthstar_gui_sdk.dylib'); h=ctypes.CDLL('dist/sdk/lib/darwin-${{ matrix.arch }}/libnorthstar_gui_headless.dylib'); s.ns_gui_version.restype=ctypes.c_char_p; h.ns_gui_hs_config_init; print('DYLIB OK:', s.ns_gui_version().decode())"
+          python3 -c "import ctypes; s=ctypes.CDLL('dist/sdk/lib/darwin-${{ matrix.arch }}/libnorthstar_gui_sdk.dylib'); h=ctypes.CDLL('dist/sdk/lib/darwin-${{ matrix.arch }}/libnorthstar_gui_headless.dylib'); s.ns_gui_version.restype=ctypes.c_char_p; h.ns_gui_headless_create; print('DYLIB OK:', s.ns_gui_version().decode())"
           python3 scripts/build.py --target=offline --arch=${{ matrix.arch }} --http-backend=none --verify --dist /tmp/ns-dist-none --build-root /tmp/ns-build
           echo 'void lite_view_eval(void *v,const char *j){(void)v;(void)j;} int lite_view_generation(void *v){(void)v;return 0;} const char *lite_view_url(void *v){(void)v;return "http://localhost/";}' > /tmp/view_stubs.c
           clang -Os -Wall -Wextra -I overlay/src/lite -I dist/sdk/include -I /tmp/ns-build/stage/src -I /tmp/ns-build/stage/src/lite -DCURL_STATICLIB $(pkg-config --cflags glib-2.0 libcurl libcrypto libpsl sqlite3) tests/test_sdk_units.c /tmp/view_stubs.c overlay/src/lite/lite_host.c overlay/src/lite/platform/platform_posix.c overlay/src/offline_net_shim.c -lpthread -lm $(pkg-config --libs glib-2.0) -o /tmp/test_units_sys && /tmp/test_units_sys
