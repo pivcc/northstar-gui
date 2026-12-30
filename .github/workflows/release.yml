@@ -195,7 +195,9 @@ jobs:
           python3 scripts/build.py --target=offline --arch=${{ matrix.arch }} --verify --export-sdk --build-root /tmp/ns-build
           EXE="/tmp/ns-build/out/build-offline-darwin-${{ matrix.arch }}/src/lite/northstar-gui"
           if [ "${{ matrix.arch }}" = "x64" ]; then EXE="/tmp/ns-build/out/build-offline-darwin/src/lite/northstar-gui"; fi
-          python3 scripts/bundle_macos.py --exe "$EXE" --out "build/pkg-macos-${{ matrix.arch }}" --version "${GITHUB_REF_NAME:-1.2.0}"
+          BUNDLE_VER="${GITHUB_REF_NAME:-1.2.0}"
+          BUNDLE_VER="${BUNDLE_VER#v}"
+          python3 scripts/bundle_macos.py --exe "$EXE" --out "build/pkg-macos-${{ matrix.arch }}" --version "$BUNDLE_VER"
       - name: Package macOS ${{ matrix.arch }}
         run: |
           VER="${GITHUB_REF_NAME:-dev}"
@@ -224,3 +226,18 @@ jobs:
         with:
           files: release-assets/*
           generate_release_notes: true
+          body: |
+            ### Assets
+
+            - **Windows x64** (`northstar-gui-*-windows-x64.zip`): single GUI exe (0 third-party DLLs), static & MSVC-ready DLL/`.lib` SDK, starter demo.
+            - **Windows ARM64** (`northstar-gui-*-windows-arm64.zip`): native ARM64 GUI exe (0 third-party DLLs), static & DLL/`.lib` SDK, starter demo.
+            - **Linux x64 / ARM64** (`northstar-gui-*-linux-{x64,arm64}.tar.gz`): semi-static Ubuntu 24.04 binary (`GLIBC <= 2.38`, 11 system `DT_NEEDED`), static SDK.
+            - **macOS ARM64 / x64** (`northstar-gui-*-macos-{arm64,x64}.tar.gz`): relocatable `NorthstarGUI.app` (bundled dylibs, no Homebrew required at runtime), static SDK.
+            - **`SHA256SUMS.txt`**: SHA-256 checksums for all release archives.
+
+            ### Notes
+
+            - **macOS**: `NorthstarGUI.app` is **ad-hoc signed** and not Apple-notarized yet; on first launch you may need to remove quarantine (`xattr -dr com.apple.quarantine NorthstarGUI.app`) or allow it in Privacy & Security.
+            - **Windows x86**: omitted from GitHub Actions because MSYS2 removed `mingw-w64-i686-glib2` in 2026; local/archived MSYS2 `MINGW32` builds remain supported.
+            - **Desktop IME / visual QA**: macOS real-display/Retina and Linux `IBus`/`Fcitx5` candidate-window checks await community/hardware feedback; Wayland `startDrag()` requires `--drag-height`.
+            - **License**: `GPL-3.0-or-later` (statically linking the SDK inherits GPLv3; proprietary hosts should use separate-process IPC).

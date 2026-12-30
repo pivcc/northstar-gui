@@ -90,6 +90,9 @@ def build_bundle(exe_path, out_dir, app_name='NorthstarGUI', version='1.2.0',
     exe_path = Path(exe_path).resolve()
     if not exe_path.is_file():
         raise SystemExit('missing executable: %s' % exe_path)
+    version = str(version).strip()
+    if version.startswith('v') and len(version) > 1 and version[1].isdigit():
+        version = version[1:]
 
     app_dir = Path(out_dir).resolve() / (app_name + '.app')
     contents = app_dir / 'Contents'
